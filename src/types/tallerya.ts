@@ -11,14 +11,15 @@ export interface PricingSettings {
 
 export type OrderStatus = 'ingresado' | 'diagnostico' | 'reparacion' | 'repuestos' | 'listo' | 'entregado';
 
-export type SubscriptionPlan = 'trial' | 'basico' | 'pro' | 'enterprise';
+export type SubscriptionPlan = 'trial' | 'basico' | 'pro' | 'anual' | 'enterprise';
 
 export interface SubscriptionInfo {
   plan: SubscriptionPlan;
   status: 'active' | 'trial' | 'expired' | 'pending';
   trialEndsAt: string; // ISO string date
   subscriptionEndsAt?: string;
-  maxWorkOrders?: number; // e.g., 20 for trial/basic
+  maxWorkOrders?: number; // e.g., 50 for basic
+  maxVehicles?: number; // 50 for Plan A, 100 for Plan B, undefined/999999 for Plan C
   licenseCode?: string;
 }
 
