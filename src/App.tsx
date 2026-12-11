@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
-import { auth } from './lib/firebase';
+import { auth, onFirestoreQuotaExhausted, FIRESTORE_UPGRADE_URL } from './lib/firebase';
 import {
   subscribeToWorkshopCollections,
   saveClient,
@@ -74,7 +74,9 @@ import {
   Car,
   CreditCard,
   Smartphone,
-  Check
+  Check,
+  AlertTriangle,
+  ExternalLink
 } from 'lucide-react';
 
 export default function App() {
@@ -98,6 +100,8 @@ export default function App() {
   const [subscriptionLimitNotice, setSubscriptionLimitNotice] = useState<string | null>(null);
   const [showAdminPanelModal, setShowAdminPanelModal] = useState<boolean>(false);
   const [showForceInstallModal, setShowForceInstallModal] = useState<boolean>(false);
+  const [firestoreQuotaReached, setFirestoreQuotaReached] = useState<boolean>(false);
+  const [quotaBannerDismissed, setQuotaBannerDismissed] = useState<boolean>(false);
 
   // Mobile drawer state
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -170,7 +174,15 @@ export default function App() {
       setCurrentUser(user);
       setAuthLoading(false);
     });
-    return () => unsubscribeAuth();
+    const unsubscribeQuota = onFirestoreQuotaExhausted((exhausted) => {
+      if (exhausted) {
+        setFirestoreQuotaReached(true);
+      }
+    });
+    return () => {
+      unsubscribeAuth();
+      unsubscribeQuota();
+    };
   }, []);
 
   useEffect(() => {
@@ -366,7 +378,7 @@ export default function App() {
     return () => unsubscribeFirestore();
   }, [currentUser]);
 
-  // Automatically repair existing work orders that still carry deleted demo mechanic names (e.g. Juan Pérez)
+  // Automatically repair existing work orders in memory/local cache without triggering bulk Firestore writes
   useEffect(() => {
     const active = mechanics.filter((m) => m.activo);
     const hasLegacyDemoMechanic = workOrders.some(
@@ -378,11 +390,7 @@ export default function App() {
         const next = prev.map((o) => {
           if (isDemoMechanicName(o.mecanicoAsignado) && !mechanics.some((m) => m.nombre === o.mecanicoAsignado)) {
             const repairedName = active.length > 0 ? active[0].nombre : '';
-            const fixedOrder = { ...o, mecanicoAsignado: repairedName };
-            if (currentUser) {
-              saveWorkOrder(fixedOrder, currentUser.uid).catch(() => {});
-            }
-            return fixedOrder;
+            return { ...o, mecanicoAsignado: repairedName };
           }
           return o;
         });
@@ -1109,6 +1117,36 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto pb-16 md:pb-0">
+        {/* Firestore Daily Quota Warning Banner */}
+        {firestoreQuotaReached && !quotaBannerDismissed && (
+          <div className="bg-rose-950 text-rose-50 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-rose-800 z-30">
+            <div className="flex items-start sm:items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+              <span>
+                <strong>Límite diario de escrituras en Firestore alcanzado:</strong> Tus cambios siguen guardándose localmente en este dispositivo. La cuota gratuita diaria se restablece a la medianoche (hora del Pacífico), o puedes revisar/ampliar el plan en Firebase Console.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={FIRESTORE_UPGRADE_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-2.5 py-1 rounded-md transition-colors inline-flex items-center gap-1 text-[11px]"
+              >
+                <span>Ver Base de Datos</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <button
+                onClick={() => setQuotaBannerDismissed(true)}
+                className="p-1 text-rose-200 hover:text-white rounded-md"
+                title="Ocultar aviso"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Guest Mode Cloud Banner */}
         {!currentUser && (
           <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-xs z-30">
@@ -1521,13 +1559,7 @@ export default function App() {
                 });
               }
 
-              if (activeUid) {
-                try {
-                  await syncLocalDataToCloud(activeUid, data);
-                } catch (e) {
-                  console.error('Error sincronizando datos importados con Firebase:', e);
-                }
-              }
+              // GoogleSheetsImportModal ya ejecutó executeImportToFirestore; no re-sincronizar dos veces.
             }
           }}
         />
