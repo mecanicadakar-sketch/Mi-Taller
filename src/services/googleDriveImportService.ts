@@ -1,6 +1,12 @@
 import { GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import { doc, setDoc, writeBatch } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import {
+  auth,
+  db,
+  isFirestoreQuotaError,
+  isFirestoreQuotaExhausted,
+  markFirestoreQuotaExhausted,
+} from '../lib/firebase';
 import { Client, InventoryItem, WorkOrder, Vehicle, OrderStatus } from '../types/tallerya';
 import { saveClient, saveInventoryItem, saveWorkOrder } from './tallerService';
 import { resolveProximoKm } from './whatsappReminderService';
@@ -736,6 +742,12 @@ export async function executeImportToFirestore(
     return { clientsSaved: 0, inventorySaved: 0, ordersSaved: 0 };
   }
 
+  if (isFirestoreQuotaExhausted()) {
+    throw new Error(
+      'Se alcanzó el límite diario de escrituras en Firestore. Los datos se guardaron localmente en tu navegador.'
+    );
+  }
+
   // Commit in chunks of 50 docs per writeBatch
   const BATCH_SIZE = 50;
   for (let i = 0; i < docsToWrite.length; i += BATCH_SIZE) {
@@ -751,14 +763,27 @@ export async function executeImportToFirestore(
     try {
       await batch.commit();
     } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        markFirestoreQuotaExhausted(err);
+        throw new Error(
+          'Se superó la cuota diaria gratuita de escrituras en Firestore. Los datos se guardaron localmente.'
+        );
+      }
       console.warn('Error guardando lote en Firestore (batch commit error), intentando uno a uno:', err);
-      // Fallback: save individually
+      // Fallback: save individually (only for non-quota errors)
       for (const item of chunk) {
+        if (isFirestoreQuotaExhausted()) break;
         try {
           const docRef = doc(db, item.collectionName, item.id);
           const sanitized = sanitizeForFirestore(item.data);
           await setDoc(docRef, sanitized, { merge: true });
         } catch (singleErr) {
+          if (isFirestoreQuotaError(singleErr)) {
+            markFirestoreQuotaExhausted(singleErr);
+            throw new Error(
+              'Se superó la cuota diaria gratuita de escrituras en Firestore. Los datos se guardaron localmente.'
+            );
+          }
           console.warn(`Could not save single item ${item.id} to Firestore:`, singleErr);
         }
       }
