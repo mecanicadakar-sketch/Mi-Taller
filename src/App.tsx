@@ -48,6 +48,7 @@ import { useToast } from './context/ToastContext';
 import { deduplicateClients, deduplicateWorkOrders } from './services/googleDriveImportService';
 import { calculateReminders } from './services/whatsappReminderService';
 import { isDemoMechanicName } from './utils/orderShareUtils';
+import { getEffectivePlanInfo, countUniqueVehicles } from './utils/planUtils';
 
 import {
   INITIAL_CLIENTS,
@@ -94,6 +95,7 @@ export default function App() {
   const [showClientLookupModal, setShowClientLookupModal] = useState<boolean>(false);
   const [showMechanicsModal, setShowMechanicsModal] = useState<boolean>(false);
   const [showSubscriptionModal, setShowSubscriptionModal] = useState<boolean>(false);
+  const [subscriptionLimitNotice, setSubscriptionLimitNotice] = useState<string | null>(null);
   const [showAdminPanelModal, setShowAdminPanelModal] = useState<boolean>(false);
   const [showForceInstallModal, setShowForceInstallModal] = useState<boolean>(false);
 
@@ -138,6 +140,25 @@ export default function App() {
     const list = calculateReminders(workOrders, clients);
     return list.filter((r) => r.estadoRecordatorio === 'overdue' || r.estadoRecordatorio === 'due_soon').length;
   }, [workOrders, clients]);
+
+  const planInfo = useMemo(
+    () => getEffectivePlanInfo(workshop, currentUser?.email),
+    [workshop, currentUser?.email]
+  );
+
+  const uniqueVehiclesCount = useMemo(() => countUniqueVehicles(clients), [clients]);
+
+  const handleOpenGoogleSheetsModal = () => {
+    if (!planInfo.allowGoogleDriveImport) {
+      const msg =
+        'El Plan A Básico no incluye Importar de Google Drive. Actualiza al Plan B Pro Taller (hasta 100 vehículos) o Plan C Anual Pro (Ilimitado).';
+      setSubscriptionLimitNotice(msg);
+      setShowSubscriptionModal(true);
+      showError('Función Plan B / C', msg);
+      return;
+    }
+    setShowGoogleSheetsModal(true);
+  };
 
   // Preselected info for launching new work order
   const [preselectedClient, setPreselectedClient] = useState<Client | undefined>();
@@ -316,17 +337,19 @@ export default function App() {
               createdAt: new Date().toISOString(),
               subscription: isMasterUser
                 ? {
-                    plan: 'pro',
+                    plan: 'anual',
                     status: 'active',
                     trialEndsAt: new Date().toISOString(),
                     subscriptionEndsAt: new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString(),
                     maxWorkOrders: 999999,
+                    maxVehicles: 999999,
                   }
                 : {
                     plan: 'trial',
                     status: 'trial',
                     trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
                     maxWorkOrders: 50,
+                    maxVehicles: 50,
                   },
             };
             setWorkshop(newWorkshop);
@@ -640,6 +663,23 @@ export default function App() {
 
   // Handlers
   const handleAddClient = async (newClient: Client) => {
+    const idxPreview = clients.findIndex((c) => c.id === newClient.id);
+    const nextClientsPreview =
+      idxPreview >= 0 ? clients.map((c, i) => (i === idxPreview ? newClient : c)) : [newClient, ...clients];
+    const nextVehiclesCount = countUniqueVehicles(nextClientsPreview);
+
+    if (
+      planInfo.maxVehicles !== Infinity &&
+      nextVehiclesCount > uniqueVehiclesCount &&
+      nextVehiclesCount > planInfo.maxVehicles
+    ) {
+      const msg = `Has alcanzado el límite de ${planInfo.maxVehicles} vehículos de tu ${planInfo.displayName}. Actualiza al Plan B (hasta 100 vehículos) o Plan C (Ilimitado).`;
+      setSubscriptionLimitNotice(msg);
+      setShowSubscriptionModal(true);
+      showError('Límite de Vehículos Alcanzado', msg);
+      return;
+    }
+
     setClients((prev) => {
       const idx = prev.findIndex((c) => c.id === newClient.id);
       const next = idx >= 0 ? prev.map((c, i) => (i === idx ? newClient : c)) : [newClient, ...prev];
@@ -700,6 +740,26 @@ export default function App() {
   };
 
   const handleCreateWorkOrder = async (newOrder: WorkOrder) => {
+    const cleanPatente = (newOrder.vehiculo?.patente || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    const alreadyRegistered =
+      cleanPatente && cleanPatente !== 'SP'
+        ? clients.some((c) =>
+            c.vehiculos?.some((v) => (v.patente || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase() === cleanPatente)
+          )
+        : clients.some((c) => c.id === newOrder.clienteId && c.vehiculos?.some((v) => v.patente === newOrder.vehiculo?.patente));
+
+    if (
+      planInfo.maxVehicles !== Infinity &&
+      !alreadyRegistered &&
+      uniqueVehiclesCount + 1 > planInfo.maxVehicles
+    ) {
+      const msg = `Has alcanzado el límite de ${planInfo.maxVehicles} vehículos de tu ${planInfo.displayName}. Actualiza al Plan B (hasta 100 vehículos) o Plan C (Ilimitado).`;
+      setSubscriptionLimitNotice(msg);
+      setShowSubscriptionModal(true);
+      showError('Límite de Vehículos Alcanzado', msg);
+      return;
+    }
+
     setWorkOrders((prev) => {
       const idx = prev.findIndex((o) => o.id === newOrder.id);
       const next = idx >= 0 ? prev.map((o, i) => (i === idx ? newOrder : o)) : [newOrder, ...prev];
@@ -919,16 +979,28 @@ export default function App() {
     const result = await validateAndApplyLicenseCodeInFirestore(tallerId, tallerName, cleanCode, tallerEmail);
 
     if (result.success) {
+      const resolvedPlan = result.plan || 'pro';
+      const resolvedDays =
+        result.days || (resolvedPlan === 'anual' || resolvedPlan === 'enterprise' ? 365 : resolvedPlan === 'pro' ? 180 : 30);
+      const resolvedMaxVehicles =
+        resolvedPlan === 'anual' || resolvedPlan === 'enterprise' ? 999999 : resolvedPlan === 'pro' ? 100 : 50;
+      const resolvedMaxOrders = resolvedPlan === 'basico' ? 500 : 999999;
+
+      const updatedSub = {
+        plan: resolvedPlan,
+        status: 'active' as const,
+        trialEndsAt: workshop?.subscription?.trialEndsAt || new Date().toISOString(),
+        subscriptionEndsAt: new Date(Date.now() + resolvedDays * 24 * 60 * 60 * 1000).toISOString(),
+        maxWorkOrders: resolvedMaxOrders,
+        maxVehicles: resolvedMaxVehicles,
+        licenseCode: cleanCode,
+      };
+
       if (workshop) {
         setWorkshop({
           ...workshop,
-          subscription: {
-            plan: 'pro',
-            status: 'active',
-            trialEndsAt: new Date().toISOString(),
-            subscriptionEndsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-            maxWorkOrders: 999999,
-          },
+          licenseCode: cleanCode,
+          subscription: updatedSub,
         });
       } else {
         setWorkshop({
@@ -939,15 +1011,11 @@ export default function App() {
           telefono: '',
           direccion: '',
           createdAt: new Date().toISOString(),
-          subscription: {
-            plan: 'pro',
-            status: 'active',
-            trialEndsAt: new Date().toISOString(),
-            subscriptionEndsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-            maxWorkOrders: 999999,
-          },
+          licenseCode: cleanCode,
+          subscription: updatedSub,
         });
       }
+      setSubscriptionLimitNotice(null);
       return true;
     }
     return false;
@@ -1017,7 +1085,7 @@ export default function App() {
           lowStockCount={lowStockCount}
           remindersCount={remindersCount}
           onOpenImportModal={() => setShowImportModal(true)}
-          onOpenGoogleSheetsModal={() => setShowGoogleSheetsModal(true)}
+          onOpenGoogleSheetsModal={handleOpenGoogleSheetsModal}
           onOpenWhatsAppReminders={() => setShowWhatsAppModal(true)}
           onResetDemoData={handleResetDemoData}
           currentUser={currentUser}
@@ -1026,7 +1094,10 @@ export default function App() {
           onSignOut={handleSignOut}
           onOpenClientLookup={() => setShowClientLookupModal(true)}
           onOpenMechanicsModal={() => setShowMechanicsModal(true)}
-          onOpenSubscriptionModal={() => setShowSubscriptionModal(true)}
+          onOpenSubscriptionModal={() => {
+            setSubscriptionLimitNotice(null);
+            setShowSubscriptionModal(true);
+          }}
           onOpenAdminPanel={() => setShowAdminPanelModal(true)}
           onOpenDeleteData={currentUser ? () => setShowDeleteDataModal(true) : undefined}
           onInstallApp={() => setShowForceInstallModal(true)}
@@ -1076,8 +1147,11 @@ export default function App() {
           onSignOut={handleSignOut}
           onOpenClientLookup={() => setShowClientLookupModal(true)}
           onInstallApp={() => setShowForceInstallModal(true)}
-          onOpenSubscriptionModal={() => setShowSubscriptionModal(true)}
-          onOpenGoogleSheetsModal={() => setShowGoogleSheetsModal(true)}
+          onOpenSubscriptionModal={() => {
+            setSubscriptionLimitNotice(null);
+            setShowSubscriptionModal(true);
+          }}
+          onOpenGoogleSheetsModal={handleOpenGoogleSheetsModal}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           workOrders={workOrders}
           clients={clients}
@@ -1103,7 +1177,8 @@ export default function App() {
                 setShowNewWorkOrderModal(true);
               }}
               onNavigateTab={setActiveTab}
-              onOpenGoogleSheetsModal={() => setShowGoogleSheetsModal(true)}
+              onOpenGoogleSheetsModal={handleOpenGoogleSheetsModal}
+              allowGoogleDriveImport={planInfo.allowGoogleDriveImport}
               onOpenWhatsAppReminders={() => setShowWhatsAppModal(true)}
               onCopyClientPortalLink={handleCopyClientPortalLink}
               searchTerm={searchTerm}
@@ -1205,8 +1280,8 @@ export default function App() {
                 setMobileMenuOpen(false);
               }}
               onOpenGoogleSheetsModal={() => {
-                setShowGoogleSheetsModal(true);
                 setMobileMenuOpen(false);
+                handleOpenGoogleSheetsModal();
               }}
               onOpenWhatsAppReminders={() => {
                 setShowWhatsAppModal(true);
@@ -1231,6 +1306,7 @@ export default function App() {
                 setMobileMenuOpen(false);
               }}
               onOpenSubscriptionModal={() => {
+                setSubscriptionLimitNotice(null);
                 setShowSubscriptionModal(true);
                 setMobileMenuOpen(false);
               }}
@@ -1331,8 +1407,14 @@ export default function App() {
       {/* MODALS */}
       <SubscriptionModal
         isOpen={showSubscriptionModal}
-        onClose={() => setShowSubscriptionModal(false)}
+        onClose={() => {
+          setShowSubscriptionModal(false);
+          setSubscriptionLimitNotice(null);
+        }}
         workshop={workshop}
+        currentUserEmail={currentUser?.email}
+        vehiclesCount={uniqueVehiclesCount}
+        limitNotice={subscriptionLimitNotice}
         onActivateLicense={handleActivateLicense}
       />
 
