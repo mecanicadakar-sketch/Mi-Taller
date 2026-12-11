@@ -9,6 +9,7 @@ interface DashboardViewProps {
   onNewWorkOrder: () => void;
   onNavigateTab: (tab: string) => void;
   onOpenGoogleSheetsModal?: () => void;
+  allowGoogleDriveImport?: boolean;
   onOpenWhatsAppReminders?: () => void;
   onCopyClientPortalLink?: () => void;
   searchTerm?: string;
@@ -32,6 +33,7 @@ export function DashboardView({
   onNewWorkOrder,
   onNavigateTab,
   onOpenGoogleSheetsModal,
+  allowGoogleDriveImport = true,
   onOpenWhatsAppReminders,
   onCopyClientPortalLink,
   searchTerm = '',
@@ -114,10 +116,24 @@ export function DashboardView({
           {onOpenGoogleSheetsModal && (
             <button
               onClick={onOpenGoogleSheetsModal}
-              className="px-3.5 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center gap-1.5"
+              className={`px-3.5 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center gap-1.5 border ${
+                allowGoogleDriveImport
+                  ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                  : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-600'
+              }`}
+              title={
+                allowGoogleDriveImport
+                  ? 'Importar datos desde Google Drive'
+                  : 'Disponible en Plan B Pro Taller y Plan C Anual Pro'
+              }
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+              <FileSpreadsheet className={`w-4 h-4 ${allowGoogleDriveImport ? 'text-emerald-400' : 'text-amber-400'}`} />
               <span>Importar Google Drive</span>
+              {!allowGoogleDriveImport && (
+                <span className="px-1.5 py-0.5 text-[10px] rounded-md bg-amber-500 text-slate-950 font-black uppercase">
+                  Plan B/C
+                </span>
+              )}
             </button>
           )}
           <button

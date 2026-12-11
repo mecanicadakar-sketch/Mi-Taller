@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { User as FirebaseUser } from 'firebase/auth';
 import { Workshop } from '../types/tallerya';
+import { getEffectivePlanInfo } from '../utils/planUtils';
 
 interface SidebarProps {
   activeTab: string;
@@ -77,6 +78,9 @@ export function Sidebar({
   onCopyClientPortalLink,
   onOpenClientPortal,
 }: SidebarProps) {
+  const planInfo = getEffectivePlanInfo(workshop, currentUser?.email);
+  const isPaidPlan = planInfo.planKey !== 'trial';
+
   const menuItems = [
     {
       id: 'dashboard',
@@ -167,12 +171,14 @@ export function Sidebar({
               </div>
               <span
                 className={`px-2 py-0.5 text-[10px] font-black rounded-md uppercase tracking-wider shrink-0 ${
-                  workshop?.subscription?.plan === 'pro' || workshop?.subscription?.plan === 'enterprise'
+                  planInfo.planKey === 'anual' || planInfo.planKey === 'pro'
                     ? 'bg-amber-400 text-slate-950 shadow-xs'
+                    : planInfo.planKey === 'basico'
+                    ? 'bg-blue-500 text-white shadow-xs'
                     : 'bg-slate-700 text-amber-300 border border-slate-600'
                 }`}
               >
-                {workshop?.subscription?.plan ? workshop.subscription.plan.toUpperCase() : 'TRIAL'}
+                {planInfo.planKey === 'trial' ? 'TRIAL' : planInfo.shortBadge}
               </span>
             </div>
 
@@ -290,15 +296,30 @@ export function Sidebar({
         {onOpenGoogleSheetsModal && (
           <button
             onClick={onOpenGoogleSheetsModal}
-            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold text-sm bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-all shadow-xs"
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-bold text-sm transition-all shadow-xs border ${
+              planInfo.allowGoogleDriveImport
+                ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                : 'bg-slate-800/70 hover:bg-slate-800 text-slate-300 border-slate-700'
+            }`}
+            title={
+              planInfo.allowGoogleDriveImport
+                ? 'Importar datos desde Google Drive / Sheets'
+                : 'Disponible en Plan B Pro Taller y Plan C Anual Pro'
+            }
           >
             <div className="flex items-center gap-3">
-              <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+              <FileSpreadsheet className={`w-5 h-5 ${planInfo.allowGoogleDriveImport ? 'text-emerald-400' : 'text-slate-400'}`} />
               <span>Importar Google Drive</span>
             </div>
-            <span className="px-2 py-0.5 text-[10px] rounded-full font-extrabold bg-emerald-500 text-slate-950 uppercase tracking-wider">
-              SHEETS
-            </span>
+            {planInfo.allowGoogleDriveImport ? (
+              <span className="px-2 py-0.5 text-[10px] rounded-full font-extrabold bg-emerald-500 text-slate-950 uppercase tracking-wider">
+                SHEETS
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 text-[10px] rounded-full font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 uppercase tracking-wider">
+                PLAN B/C
+              </span>
+            )}
           </button>
         )}
 
@@ -311,7 +332,7 @@ export function Sidebar({
             <span className="font-bold">Suscripción & Plan</span>
           </div>
           <span className="px-2 py-0.5 text-[10px] rounded-full font-bold bg-amber-500 text-slate-950 uppercase tracking-wider">
-            {workshop?.subscription?.plan === 'pro' ? 'PRO' : 'Pagar / Plan'}
+            {isPaidPlan ? planInfo.shortBadge : 'Pagar / Plan'}
           </span>
         </button>
 
