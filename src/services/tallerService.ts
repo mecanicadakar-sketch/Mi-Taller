@@ -12,7 +12,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Client, InventoryItem, WorkOrder, Budget, Workshop, OrderStatus, Mechanic, PricingSettings } from '../types/tallerya';
+import { Client, InventoryItem, WorkOrder, Budget, Workshop, OrderStatus, Mechanic, PricingSettings, SubscriptionPlan } from '../types/tallerya';
 import { INITIAL_CLIENTS, INITIAL_INVENTORY, INITIAL_WORK_ORDERS, INITIAL_BUDGETS, INITIAL_MECHANICS } from '../data/mockData';
 import { parseAndNormalizeDate } from '../utils/dateUtils';
 
@@ -33,13 +33,14 @@ export async function getWorkshopProfile(tallerId: string): Promise<Workshop | n
       const licenseCode = data.licenseCode || data.subscription?.licenseCode || 'PRO-XZ6EM-2026';
       data.licenseCode = licenseCode;
 
-      if (isMasterUser && data.subscription?.plan !== 'pro') {
+      if (isMasterUser && data.subscription?.plan !== 'anual' && data.subscription?.plan !== 'enterprise') {
         const proSub = {
-          plan: 'pro' as const,
+          plan: 'anual' as const,
           status: 'active' as const,
           trialEndsAt: data.subscription?.trialEndsAt || new Date().toISOString(),
           subscriptionEndsAt: new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString(),
           maxWorkOrders: 999999,
+          maxVehicles: 999999,
           licenseCode,
         };
         data.subscription = proSub;
@@ -76,17 +77,18 @@ export async function createWorkshopProfile(workshop: Workshop): Promise<void> {
     const sourceStr = userW || cachedProfile;
     if (sourceStr) {
       const parsed = JSON.parse(sourceStr);
-      if (parsed.subscription?.plan === 'pro') isLocallyPro = true;
+      if (parsed.subscription?.plan === 'pro' || parsed.subscription?.plan === 'anual' || parsed.subscription?.plan === 'enterprise') isLocallyPro = true;
     }
   } catch (e) {}
 
-  if (isMasterUser || isLocallyPro || existingSub?.plan === 'pro') {
+  if (isMasterUser || isLocallyPro || existingSub?.plan === 'anual' || existingSub?.plan === 'enterprise') {
     existingSub = {
-      plan: 'pro',
+      plan: isMasterUser ? 'anual' : (existingSub?.plan || 'anual'),
       status: 'active',
       trialEndsAt: workshop.subscription?.trialEndsAt || new Date().toISOString(),
       subscriptionEndsAt: new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString(),
       maxWorkOrders: 999999,
+      maxVehicles: isMasterUser || existingSub?.plan === 'anual' || existingSub?.plan === 'enterprise' ? 999999 : 100,
     };
   }
 
@@ -96,7 +98,7 @@ export async function createWorkshopProfile(workshop: Workshop): Promise<void> {
     const snap = await getDoc(docRef);
     if (snap.exists()) {
       const remoteData = snap.data() as Workshop;
-      if (remoteData.subscription && (remoteData.subscription.status === 'active' || remoteData.subscription.plan === 'pro')) {
+      if (remoteData.subscription && (remoteData.subscription.status === 'active' || remoteData.subscription.plan === 'pro' || remoteData.subscription.plan === 'anual' || remoteData.subscription.plan === 'enterprise')) {
         existingSub = remoteData.subscription;
       }
     }
@@ -105,10 +107,11 @@ export async function createWorkshopProfile(workshop: Workshop): Promise<void> {
   const workshopData: Workshop = {
     ...workshop,
     subscription: existingSub || {
-      plan: isMasterUser || isLocallyPro ? 'pro' : 'trial',
+      plan: isMasterUser || isLocallyPro ? 'anual' : 'trial',
       status: isMasterUser || isLocallyPro ? 'active' : 'trial',
       trialEndsAt: trialEnds.toISOString(),
       maxWorkOrders: isMasterUser || isLocallyPro ? 999999 : 50,
+      maxVehicles: isMasterUser || isLocallyPro ? 999999 : 50,
     },
   };
 
@@ -187,7 +190,7 @@ export async function updateWorkshopProfile(
 
 export async function updateWorkshopSubscription(
   tallerId: string,
-  plan: 'trial' | 'basico' | 'pro' | 'enterprise',
+  plan: SubscriptionPlan,
   status: 'active' | 'trial' | 'expired' | 'pending'
 ): Promise<void> {
   const docRef = doc(db, 'workshops', tallerId);
@@ -195,12 +198,16 @@ export async function updateWorkshopSubscription(
   const subEnds = new Date();
   subEnds.setDate(subEnds.getDate() + 365);
 
+  const maxVehicles =
+    plan === 'anual' || plan === 'enterprise' ? 999999 : plan === 'pro' ? 100 : 50;
+
   const subData = {
     plan,
     status,
     trialEndsAt: now.toISOString(),
     subscriptionEndsAt: subEnds.toISOString(),
-    maxWorkOrders: plan === 'pro' || plan === 'enterprise' ? 999999 : 50,
+    maxWorkOrders: plan === 'pro' || plan === 'anual' || plan === 'enterprise' ? 999999 : 50,
+    maxVehicles,
   };
 
   await setDoc(
@@ -260,7 +267,7 @@ export function subscribeToWorkshopCollections(
           const cachedStr = localStorage.getItem(`mitaller_${tallerId}_workshop`) || localStorage.getItem('mitaller_workshop_profile');
           if (cachedStr) {
             const parsed = JSON.parse(cachedStr);
-            if (parsed.subscription?.plan === 'pro') isLocallyPro = true;
+            if (parsed.subscription?.plan === 'pro' || parsed.subscription?.plan === 'anual' || parsed.subscription?.plan === 'enterprise') isLocallyPro = true;
           }
         } catch (e) {}
 
@@ -271,22 +278,33 @@ export function subscribeToWorkshopCollections(
           remoteW.subscription.licenseCode = remoteW.licenseCode;
         }
 
-        if ((isMaster || isLocallyPro) && remoteW.subscription?.plan !== 'pro') {
+        if (isMaster && remoteW.subscription?.plan !== 'anual' && remoteW.subscription?.plan !== 'enterprise') {
           remoteW.subscription = {
-            plan: 'pro',
+            plan: 'anual',
             status: 'active',
             trialEndsAt: remoteW.subscription?.trialEndsAt || new Date().toISOString(),
             subscriptionEndsAt: new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString(),
             maxWorkOrders: 999999,
+            maxVehicles: 999999,
             licenseCode: remoteW.licenseCode,
           };
-          // Persist back to Firestore immediately so Firestore shows PRO
+          // Persist back to Firestore immediately so Firestore shows Plan C PRO
           const sanitizedSub = sanitizeForFirestore(remoteW.subscription);
           setDoc(doc(db, 'workshops', tallerId), { subscription: sanitizedSub, licenseCode: remoteW.licenseCode }, { merge: true }).catch(() => {});
           try {
             localStorage.setItem(`mitaller_${tallerId}_workshop`, JSON.stringify(remoteW));
             localStorage.setItem('mitaller_workshop_profile', JSON.stringify(remoteW));
           } catch (e) {}
+        } else if (isLocallyPro && !remoteW.subscription) {
+          remoteW.subscription = {
+            plan: 'pro',
+            status: 'active',
+            trialEndsAt: new Date().toISOString(),
+            subscriptionEndsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+            maxWorkOrders: 999999,
+            maxVehicles: 100,
+            licenseCode: remoteW.licenseCode,
+          };
         }
 
         workshop = remoteW;
@@ -729,14 +747,15 @@ export async function getAllWorkshops(): Promise<Workshop[]> {
     const subscription = w.subscription || existing?.subscription || (
       isMaster
         ? {
-            plan: 'pro' as const,
+            plan: 'anual' as const,
             status: 'active' as const,
             trialEndsAt: w.subscription?.trialEndsAt || new Date().toISOString(),
             subscriptionEndsAt: new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString(),
             maxWorkOrders: 999999,
+            maxVehicles: 999999,
             licenseCode: 'PRO-XZ6EM-2026',
           }
-        : { plan: 'trial' as const, status: 'trial' as const, trialEndsAt: new Date().toISOString() }
+        : { plan: 'trial' as const, status: 'trial' as const, trialEndsAt: new Date().toISOString(), maxVehicles: 50 }
     );
 
     workshopsMap[w.id] = {
@@ -881,7 +900,7 @@ export async function getAllWorkshops(): Promise<Workshop[]> {
 
 export async function adminUpdateWorkshopSubscription(
   tallerId: string,
-  plan: 'trial' | 'basico' | 'pro' | 'enterprise',
+  plan: SubscriptionPlan,
   status: 'active' | 'trial' | 'expired',
   daysToAdd: number = 30,
   tallerName?: string,
@@ -908,7 +927,16 @@ export async function adminUpdateWorkshopSubscription(
       licenseCode ||
       existingData.licenseCode ||
       existingData.subscription?.licenseCode ||
-      (plan === 'pro' ? 'PRO-XZ6EM-2026' : 'TRIAL-DEMO');
+      (plan === 'anual' || plan === 'enterprise'
+        ? 'PLANC-ANUAL-2026'
+        : plan === 'pro'
+        ? 'PLANB-PRO-2026'
+        : plan === 'basico'
+        ? 'PLANA-BASICO-2026'
+        : 'TRIAL-DEMO');
+
+    const maxVehicles =
+      plan === 'anual' || plan === 'enterprise' ? 999999 : plan === 'pro' ? 100 : 50;
 
     const updatedData = {
       ...existingData,
@@ -922,7 +950,8 @@ export async function adminUpdateWorkshopSubscription(
         status,
         trialEndsAt: existingData.subscription?.trialEndsAt || now.toISOString(),
         subscriptionEndsAt: subEnds.toISOString(),
-        maxWorkOrders: plan === 'pro' || plan === 'enterprise' ? 999999 : 50,
+        maxWorkOrders: plan === 'pro' || plan === 'anual' || plan === 'enterprise' ? 999999 : 50,
+        maxVehicles,
         licenseCode: codeToSet,
       },
     };
@@ -1022,7 +1051,7 @@ export async function adminDeleteWorkshop(tallerId: string, email?: string): Pro
 // License Codes Management
 export interface LicenseCodeDoc {
   code: string;
-  plan: 'pro' | 'basico';
+  plan: 'basico' | 'pro' | 'anual';
   days: number;
   used: boolean;
   usedByTallerId?: string;
@@ -1056,7 +1085,7 @@ function saveLocalLicenseBackup(lic: LicenseCodeDoc) {
 
 export async function createLicenseCodeInFirestore(
   code: string,
-  plan: 'pro' | 'basico' = 'pro',
+  plan: 'basico' | 'pro' | 'anual' = 'pro',
   days: number = 30,
   assignedEmail?: string,
   assignedToName?: string
@@ -1110,18 +1139,28 @@ export async function validateAndApplyLicenseCodeInFirestore(
   tallerName: string,
   inputCode: string,
   tallerEmail?: string
-): Promise<{ success: boolean; message: string }> {
+): Promise<{ success: boolean; message: string; plan?: SubscriptionPlan; days?: number }> {
   const cleanCode = inputCode.trim().toUpperCase();
   if (!cleanCode) {
     return { success: false, message: 'Ingresa un código válido.' };
   }
 
-  // Master & Annual codes check
-  const isAnnualCode = cleanCode.includes('ANUAL') || cleanCode.includes('365') || cleanCode.includes('YEAR') || cleanCode.includes('1ANIO');
-  if (cleanCode === 'TALLERYA2026' || cleanCode === 'PRO' || cleanCode === 'MEKANICADAKAR' || isAnnualCode) {
-    const days = isAnnualCode ? 365 : 365;
+  // Master & Direct Plan Codes check
+  const isAnnualCode = cleanCode.includes('ANUAL') || cleanCode.includes('PLANC') || cleanCode.includes('365') || cleanCode.includes('YEAR') || cleanCode.includes('1ANIO');
+  if (cleanCode === 'TALLERYA2026' || cleanCode === 'MEKANICADAKAR' || cleanCode === 'PLANC' || isAnnualCode) {
+    const days = 365;
+    await adminUpdateWorkshopSubscription(tallerId, 'anual', 'active', days, tallerName, tallerEmail, cleanCode);
+    return { success: true, plan: 'anual', days, message: `¡Licencia Activada! Plan C Anual Pro (${days} días, Vehículos Ilimitados) aplicado con éxito.` };
+  }
+  if (cleanCode === 'PRO' || cleanCode === 'PLANB') {
+    const days = 180;
     await adminUpdateWorkshopSubscription(tallerId, 'pro', 'active', days, tallerName, tallerEmail, cleanCode);
-    return { success: true, message: `¡Licencia Activada! Plan PRO de 1 año (${days} días) aplicado con éxito.` };
+    return { success: true, plan: 'pro', days, message: `¡Licencia Activada! Plan B Pro Taller (hasta 100 vehículos, ${days} días) aplicado con éxito.` };
+  }
+  if (cleanCode === 'BASICO' || cleanCode === 'PLANA') {
+    const days = 30;
+    await adminUpdateWorkshopSubscription(tallerId, 'basico', 'active', days, tallerName, tallerEmail, cleanCode);
+    return { success: true, plan: 'basico', days, message: `¡Licencia Activada! Plan A Básico (hasta 50 vehículos, ${days} días) aplicado con éxito.` };
   }
 
   try {
@@ -1170,30 +1209,50 @@ export async function validateAndApplyLicenseCodeInFirestore(
         console.warn('Could not update license doc in Firestore:', err);
       }
 
+      const resolvedPlan: SubscriptionPlan = licenseData.plan || 'pro';
+      const resolvedDays = licenseData.days || 30;
+
       // Upgrade workshop in Firestore
       await adminUpdateWorkshopSubscription(
         tallerId,
-        licenseData.plan || 'pro',
+        resolvedPlan,
         'active',
-        licenseData.days || 30,
+        resolvedDays,
         tallerName,
         tallerEmail,
         cleanCode
       );
 
+      const planLabel =
+        resolvedPlan === 'anual' ? 'Plan C Anual Pro' : resolvedPlan === 'basico' ? 'Plan A Básico' : 'Plan B Pro Taller';
+
       return {
         success: true,
-        message: `¡Licencia activada con éxito! Se han otorgado ${licenseData.days || 30} días de Plan ${(licenseData.plan || 'pro').toUpperCase()}.`,
+        plan: resolvedPlan,
+        days: resolvedDays,
+        message: `¡Licencia activada con éxito! Se han otorgado ${resolvedDays} días de ${planLabel}.`,
       };
     }
 
-    // Fallback if code starts with PRO-, TALLERYA-, LICENCIA-
-    if (cleanCode.startsWith('PRO-') || cleanCode.startsWith('TALLERYA-') || cleanCode.startsWith('LICENCIA-')) {
-      const days = cleanCode.includes('365') || cleanCode.includes('ANUAL') || cleanCode.includes('YEAR') ? 365 : 365;
+    // Fallback if code starts with PRO-, PLANA-, PLANB-, PLANC-, TALLERYA-, LICENCIA-
+    if (
+      cleanCode.startsWith('PRO-') ||
+      cleanCode.startsWith('PLANA-') ||
+      cleanCode.startsWith('PLANB-') ||
+      cleanCode.startsWith('PLANC-') ||
+      cleanCode.startsWith('TALLERYA-') ||
+      cleanCode.startsWith('LICENCIA-')
+    ) {
+      const resolvedPlan: 'basico' | 'pro' | 'anual' = cleanCode.startsWith('PLANA-')
+        ? 'basico'
+        : cleanCode.startsWith('PLANC-')
+        ? 'anual'
+        : 'pro';
+      const days = resolvedPlan === 'anual' ? 365 : resolvedPlan === 'pro' ? 180 : 30;
       const fallbackLic: LicenseCodeDoc = {
         code: cleanCode,
-        plan: 'pro',
-        days: days,
+        plan: resolvedPlan,
+        days,
         used: true,
         usedByTallerId: tallerId,
         usedByTallerName: tallerName,
@@ -1206,8 +1265,8 @@ export async function validateAndApplyLicenseCodeInFirestore(
         await setDoc(licenseRef, fallbackLic, { merge: true });
       } catch (e) {}
 
-      await adminUpdateWorkshopSubscription(tallerId, 'pro', 'active', days, tallerName, tallerEmail, cleanCode);
-      return { success: true, message: `¡Código de Licencia PRO validado! ${days} días de Plan PRO activados.` };
+      await adminUpdateWorkshopSubscription(tallerId, resolvedPlan, 'active', days, tallerName, tallerEmail, cleanCode);
+      return { success: true, plan: resolvedPlan, days, message: `¡Código de Licencia validado! ${days} días activados.` };
     }
 
     return { success: false, message: 'Código de licencia no encontrado o inválido. Contacta a soporte por WhatsApp.' };
