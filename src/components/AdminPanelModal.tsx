@@ -61,8 +61,8 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
 
   // License creation state
   const [newCodeCustom, setNewCodeCustom] = useState('');
-  const [newCodePlan, setNewCodePlan] = useState<'pro' | 'basico'>('pro');
-  const [newCodeDays, setNewCodeDays] = useState<number>(30);
+  const [newCodePlan, setNewCodePlan] = useState<'basico' | 'pro' | 'anual'>('pro');
+  const [newCodeDays, setNewCodeDays] = useState<number>(180);
   const [assignedEmail, setAssignedEmail] = useState('');
   const [assignedToName, setAssignedToName] = useState('');
   const [creatingLicense, setCreatingLicense] = useState(false);
@@ -151,7 +151,7 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
 
   const handleUpdateSubscription = async (
     tallerId: string,
-    plan: 'pro' | 'basico' | 'trial',
+    plan: 'basico' | 'pro' | 'anual' | 'trial',
     status: 'active' | 'trial' | 'expired',
     days: number
   ) => {
@@ -160,7 +160,9 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
     setActionError('');
     try {
       await adminUpdateWorkshopSubscription(tallerId, plan, status, days);
-      setActionSuccess(`Plan ${plan.toUpperCase()} actualizado exitosamente (${days} días).`);
+      const label =
+        plan === 'anual' ? 'Plan C Anual Pro' : plan === 'pro' ? 'Plan B Pro Taller' : plan === 'basico' ? 'Plan A Básico' : 'PRUEBA';
+      setActionSuccess(`${label} actualizado exitosamente (${days} días).`);
       await loadData();
     } catch (err: any) {
       console.error('Error updating subscription:', err);
@@ -200,10 +202,11 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
     setActionSuccess('');
     setActionError('');
 
+    const prefix = newCodePlan === 'basico' ? 'PLANA' : newCodePlan === 'anual' ? 'PLANC' : 'PLANB';
     // Generate random code if empty
     const codeToUse =
       newCodeCustom.trim() ||
-      `PRO-${Math.random().toString(36).substring(2, 7).toUpperCase()}-2026`;
+      `${prefix}-${Math.random().toString(36).substring(2, 7).toUpperCase()}-2026`;
 
     try {
       await createLicenseCodeInFirestore(
@@ -237,7 +240,8 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
     const cleanName = (w.nombreTaller || w.nombreOwner || 'TALLER')
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '');
-    setNewCodeCustom(`PRO-${cleanName.substring(0, 8)}-2026`);
+    const prefix = newCodePlan === 'basico' ? 'PLANA' : newCodePlan === 'anual' ? 'PLANC' : 'PLANB';
+    setNewCodeCustom(`${prefix}-${cleanName.substring(0, 8)}-2026`);
     setActionSuccess(`Formulario prellenado para el taller: ${w.nombreTaller || w.email}`);
   };
 
@@ -249,8 +253,14 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
 
   const generateWhatsAppShare = (lic: LicenseCodeDoc) => {
     const greeting = lic.assignedToName ? `Hola *${lic.assignedToName}*! ` : '¡Hola! ';
+    const planText =
+      lic.plan === 'basico'
+        ? '*Plan A Básico* (hasta 50 vehículos)'
+        : lic.plan === 'anual'
+        ? '*Plan C Anual Pro* (Vehículos Ilimitados)'
+        : '*Plan B Pro Taller* (hasta 100 vehículos)';
     const text = encodeURIComponent(
-      `${greeting}Tu código de activación para MiTaller es: *${lic.code}*\n\nEste código te otorga *${lic.days} días* de acceso total al *Plan PRO*. Ingrésalo en la sección "Suscripción & Plan" dentro de tu aplicación.`
+      `${greeting}Tu código de activación para MiTaller es: *${lic.code}*\n\nEste código te otorga *${lic.days} días* de acceso al ${planText}. Ingrésalo en la sección "Suscripción & Plan" dentro de tu aplicación.`
     );
     window.open(`https://wa.me/?text=${text}`, '_blank');
   };
@@ -427,7 +437,16 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                     <div className="grid grid-cols-1 gap-3">
                       {filteredWorkshops.map((w) => {
                         const sub = w.subscription || { plan: 'trial', status: 'trial' };
-                        const isPro = sub.plan === 'pro';
+                        const isPlanC = sub.plan === 'anual' || sub.plan === 'enterprise';
+                        const isPlanB = sub.plan === 'pro';
+                        const isPlanA = sub.plan === 'basico';
+                        const planBadge = isPlanC
+                          ? 'PLAN C ANUAL (ILIM.)'
+                          : isPlanB
+                          ? 'PLAN B PRO (100 VEH.)'
+                          : isPlanA
+                          ? 'PLAN A BÁSICO (50 VEH.)'
+                          : 'PRUEBA';
 
                         return (
                           <div
@@ -435,16 +454,20 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                             className="p-4 bg-slate-950 border border-slate-800 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:border-slate-700 transition-all"
                           >
                             <div className="space-y-1">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <h4 className="font-bold text-white text-sm">{w.nombreTaller || w.email || `Taller (${w.id.substring(0, 8)})`}</h4>
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                                    isPro
+                                    isPlanC
+                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                      : isPlanB
                                       ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                      : isPlanA
+                                      ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                                       : 'bg-slate-800 text-slate-400'
                                   }`}
                                 >
-                                  {sub.plan ? sub.plan.toUpperCase() : 'PRUEBA'}
+                                  {planBadge}
                                 </span>
                               </div>
 
@@ -480,19 +503,29 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                               </button>
 
                               <button
-                                onClick={() => handleUpdateSubscription(w.id, 'pro', 'active', 30)}
-                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1"
+                                onClick={() => handleUpdateSubscription(w.id, 'basico', 'active', 30)}
+                                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1"
+                                title="Hasta 50 Vehículos, sin descuento, sin Google Drive"
                               >
-                                <Zap className="w-3.5 h-3.5" />
-                                <span>Activar PRO (30d)</span>
+                                <span>Plan A (30d)</span>
                               </button>
 
                               <button
-                                onClick={() => handleUpdateSubscription(w.id, 'pro', 'active', 365)}
+                                onClick={() => handleUpdateSubscription(w.id, 'pro', 'active', 180)}
+                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1"
+                                title="Hasta 100 Vehículos, paga 5 y 1 mes gratis"
+                              >
+                                <Zap className="w-3.5 h-3.5" />
+                                <span>Plan B (5+1m)</span>
+                              </button>
+
+                              <button
+                                onClick={() => handleUpdateSubscription(w.id, 'anual', 'active', 365)}
                                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1"
+                                title="Vehículos ilimitados, paga 10 y 2 meses gratis"
                               >
                                 <Sparkles className="w-3.5 h-3.5" />
-                                <span>PRO (1 Año)</span>
+                                <span>Plan C (1 Año)</span>
                               </button>
 
                               <button
@@ -582,16 +615,33 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                        <div>
+                          <label className="text-[11px] font-semibold text-slate-400 block mb-1">Plan a Activar</label>
+                          <select
+                            value={newCodePlan}
+                            onChange={(e) => {
+                              const p = e.target.value as 'basico' | 'pro' | 'anual';
+                              setNewCodePlan(p);
+                              setNewCodeDays(p === 'anual' ? 365 : p === 'pro' ? 180 : 30);
+                            }}
+                            className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-bold text-amber-300 focus:outline-hidden focus:border-amber-400"
+                          >
+                            <option value="basico">Plan A Básico (50 veh.)</option>
+                            <option value="pro">Plan B Pro Taller (100 veh.)</option>
+                            <option value="anual">Plan C Anual Pro (Ilimitado)</option>
+                          </select>
+                        </div>
+
                         <div>
                           <label className="text-[11px] font-semibold text-slate-400 block mb-1">
-                            Código Personalizado (o Dejar Vacío para Auto)
+                            Código Personalizado (o Vacío = Auto)
                           </label>
                           <input
                             type="text"
                             value={newCodeCustom}
                             onChange={(e) => setNewCodeCustom(e.target.value)}
-                            placeholder="Ej: TALLERYA-PRO-2026"
+                            placeholder="Ej: PLANB-TALLER-2026"
                             className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs font-mono font-bold text-amber-400 placeholder-slate-600 uppercase focus:outline-hidden focus:border-amber-400"
                           />
                         </div>
@@ -605,8 +655,8 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                           >
                             <option value={30}>30 Días (1 Mes)</option>
                             <option value={90}>90 Días (3 Meses)</option>
-                            <option value={180}>180 Días (6 Meses)</option>
-                            <option value={365}>365 Días (1 Año)</option>
+                            <option value={180}>180 Días (6 Meses — Paga 5 + 1 Gratis)</option>
+                            <option value={365}>365 Días (1 Año — Paga 10 + 2 Gratis)</option>
                           </select>
                         </div>
 
@@ -621,7 +671,7 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                             ) : (
                               <Key className="w-4 h-4" />
                             )}
-                            <span>{creatingLicense ? 'Generando...' : 'Generar Código y Asignar'}</span>
+                            <span>{creatingLicense ? 'Generando...' : 'Generar Código'}</span>
                           </button>
                         </div>
                       </div>
@@ -656,7 +706,12 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                                     {lic.code}
                                   </span>
                                   <span className="text-[11px] text-slate-400">
-                                    {lic.days} días Plan {lic.plan.toUpperCase()}
+                                    {lic.days} días —{' '}
+                                    {lic.plan === 'basico'
+                                      ? 'Plan A Básico (50 veh.)'
+                                      : lic.plan === 'anual'
+                                      ? 'Plan C Anual Pro (Ilim.)'
+                                      : 'Plan B Pro Taller (100 veh.)'}
                                   </span>
                                 </div>
 
@@ -790,117 +845,172 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
 
                     {/* Plans Pricing Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                      {/* Plan Básico */}
-                      <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                          <span className="text-xs font-bold uppercase text-slate-300">Plan Básico / Inicial</span>
-                          <span className="text-[10px] font-bold bg-slate-800 text-slate-400 px-2 py-0.5 rounded-md">Mensual</span>
-                        </div>
+                      {/* Plan A Básico */}
+                      <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3 flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2 gap-1.5">
+                            <span className="text-xs font-black uppercase text-slate-200">Plan A Básico</span>
+                            <span className="text-[10px] font-bold bg-slate-800 text-slate-300 px-2 py-0.5 rounded-md">Hasta 50 Veh.</span>
+                          </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">Precio en USD ($)</label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">$</span>
-                            <input
-                              type="number"
-                              value={pricingForm.basicoPriceUsd || ''}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => setPricingForm({ ...pricingForm, basicoPriceUsd: e.target.value === '' ? 0 : Number(e.target.value) })}
-                              className="w-full pl-7 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
-                            />
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Precio en USD ($ / mes)</label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">$</span>
+                              <input
+                                type="number"
+                                value={pricingForm.basicoPriceUsd || ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => setPricingForm({ ...pricingForm, basicoPriceUsd: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="w-full pl-7 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Referencia Estimada PYG (Gs.)</label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2 text-amber-400 font-bold text-xs">Gs.</span>
+                              <input
+                                type="number"
+                                value={pricingForm.basicoPricePyg || ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => setPricingForm({ ...pricingForm, basicoPricePyg: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="w-full pl-10 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
+                              />
+                            </div>
+                            <p className="text-[10px] text-slate-500 mt-1">Muestra: ~ {pricingForm.basicoPricePyg.toLocaleString('es-PY')} PYG al mes</p>
                           </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">Referencia Estimada PYG (Gs.)</label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-2 text-amber-400 font-bold text-xs">Gs.</span>
-                            <input
-                              type="number"
-                              value={pricingForm.basicoPricePyg || ''}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => setPricingForm({ ...pricingForm, basicoPricePyg: e.target.value === '' ? 0 : Number(e.target.value) })}
-                              className="w-full pl-10 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
-                            />
-                          </div>
-                          <p className="text-[10px] text-slate-500 mt-1">Muestra: ~ {pricingForm.basicoPricePyg.toLocaleString('es-PY')} PYG al mes</p>
-                        </div>
+                        <ul className="pt-2 border-t border-slate-800/80 space-y-1.5 text-[11px] text-slate-300">
+                          <li className="flex items-center gap-1.5 font-semibold text-white">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Hasta 50 Vehículos</span>
+                          </li>
+                          <li className="flex items-center gap-1.5 text-slate-400">
+                            <AlertCircle className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            <span>Sin descuento mensual</span>
+                          </li>
+                          <li className="flex items-center gap-1.5 text-red-400/90">
+                            <X className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                            <span>No incluye Importar Google Drive</span>
+                          </li>
+                        </ul>
                       </div>
 
-                      {/* Plan PRO */}
-                      <div className="bg-slate-950 p-4 rounded-xl border-2 border-amber-500/60 space-y-3 relative">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                          <span className="text-xs font-bold uppercase text-amber-400 flex items-center gap-1">
-                            <Sparkles className="w-3.5 h-3.5" /> Plan PRO Taller
-                          </span>
-                          <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-md">Popular</span>
-                        </div>
+                      {/* Plan B PRO Taller */}
+                      <div className="bg-slate-950 p-4 rounded-xl border-2 border-amber-500/60 space-y-3 relative flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2 gap-1.5">
+                            <span className="text-xs font-black uppercase text-amber-400 flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5" /> Plan B Pro Taller
+                            </span>
+                            <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-md">Hasta 100 Veh.</span>
+                          </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">Precio en USD ($)</label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">$</span>
-                            <input
-                              type="number"
-                              value={pricingForm.proPriceUsd || ''}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => setPricingForm({ ...pricingForm, proPriceUsd: e.target.value === '' ? 0 : Number(e.target.value) })}
-                              className="w-full pl-7 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
-                            />
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Precio en USD ($ / mes)</label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">$</span>
+                              <input
+                                type="number"
+                                value={pricingForm.proPriceUsd || ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => setPricingForm({ ...pricingForm, proPriceUsd: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="w-full pl-7 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Referencia Estimada PYG (Gs.)</label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2 text-amber-400 font-bold text-xs">Gs.</span>
+                              <input
+                                type="number"
+                                value={pricingForm.proPricePyg || ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => setPricingForm({ ...pricingForm, proPricePyg: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="w-full pl-10 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
+                              />
+                            </div>
+                            <p className="text-[10px] text-amber-400/80 mt-1">
+                              Muestra: ~ {pricingForm.proPricePyg.toLocaleString('es-PY')} PYG al mes (5m: {(pricingForm.proPricePyg * 5).toLocaleString('es-PY')} Gs.)
+                            </p>
                           </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">Referencia Estimada PYG (Gs.)</label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-2 text-amber-400 font-bold text-xs">Gs.</span>
-                            <input
-                              type="number"
-                              value={pricingForm.proPricePyg || ''}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => setPricingForm({ ...pricingForm, proPricePyg: e.target.value === '' ? 0 : Number(e.target.value) })}
-                              className="w-full pl-10 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
-                            />
-                          </div>
-                          <p className="text-[10px] text-amber-400/80 mt-1">Muestra: ~ {pricingForm.proPricePyg.toLocaleString('es-PY')} PYG al mes</p>
-                        </div>
+                        <ul className="pt-2 border-t border-slate-800/80 space-y-1.5 text-[11px] text-slate-200">
+                          <li className="flex items-center gap-1.5 font-semibold text-white">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <span>Hasta 100 Vehículos</span>
+                          </li>
+                          <li className="flex items-center gap-1.5 font-bold text-amber-300">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <span>Paga 5 meses, 1 mes gratis</span>
+                          </li>
+                          <li className="flex items-center gap-1.5 text-emerald-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Incluye Importar de Google Drive</span>
+                          </li>
+                        </ul>
                       </div>
 
-                      {/* Plan Anual */}
-                      <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                        <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                          <span className="text-xs font-bold uppercase text-slate-300">Plan Anual PRO</span>
-                          <span className="text-[10px] font-bold bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded-md">Anual</span>
-                        </div>
+                      {/* Plan C Anual PRO */}
+                      <div className="bg-slate-950 p-4 rounded-xl border border-emerald-500/40 space-y-3 flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-2 gap-1.5">
+                            <span className="text-xs font-black uppercase text-emerald-300">Plan C Anual Pro</span>
+                            <span className="text-[10px] font-bold bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded-md">Ilimitado</span>
+                          </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">Precio en USD ($ / año)</label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">$</span>
-                            <input
-                              type="number"
-                              value={pricingForm.anualPriceUsd || ''}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => setPricingForm({ ...pricingForm, anualPriceUsd: e.target.value === '' ? 0 : Number(e.target.value) })}
-                              className="w-full pl-7 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
-                            />
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Precio en USD ($ / año)</label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">$</span>
+                              <input
+                                type="number"
+                                value={pricingForm.anualPriceUsd || ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => setPricingForm({ ...pricingForm, anualPriceUsd: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="w-full pl-7 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Referencia Estimada PYG (Gs.)</label>
+                            <div className="relative">
+                              <span className="absolute left-3 top-2 text-amber-400 font-bold text-xs">Gs.</span>
+                              <input
+                                type="number"
+                                value={pricingForm.anualPricePyg || ''}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => setPricingForm({ ...pricingForm, anualPricePyg: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                className="w-full pl-10 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
+                              />
+                            </div>
+                            <p className="text-[10px] text-emerald-400 mt-1">
+                              Muestra: ~ {pricingForm.anualPricePyg.toLocaleString('es-PY')} PYG al año
+                            </p>
                           </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">Referencia Estimada PYG (Gs.)</label>
-                          <div className="relative">
-                            <span className="absolute left-3 top-2 text-amber-400 font-bold text-xs">Gs.</span>
-                            <input
-                              type="number"
-                              value={pricingForm.anualPricePyg || ''}
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => setPricingForm({ ...pricingForm, anualPricePyg: e.target.value === '' ? 0 : Number(e.target.value) })}
-                              className="w-full pl-10 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-amber-300 font-mono text-sm font-bold focus:border-amber-400 focus:outline-hidden"
-                            />
-                          </div>
-                          <p className="text-[10px] text-emerald-400 mt-1">Muestra: ~ {pricingForm.anualPricePyg.toLocaleString('es-PY')} PYG al año</p>
-                        </div>
+                        <ul className="pt-2 border-t border-slate-800/80 space-y-1.5 text-[11px] text-slate-200">
+                          <li className="flex items-center gap-1.5 font-semibold text-white">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Vehículos Ilimitados</span>
+                          </li>
+                          <li className="flex items-center gap-1.5 font-bold text-emerald-300">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Paga 10 meses, 2 meses gratis</span>
+                          </li>
+                          <li className="flex items-center gap-1.5 text-emerald-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Incluye Importar de Google Drive</span>
+                          </li>
+                        </ul>
                       </div>
                     </div>
 
