@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { WorkOrder, Client, Vehicle, Mechanic, MantenimientoChecklist, InventoryItem, ServiceItem } from '../types/tallerya';
-import { Car, User, Wrench, ShieldAlert, Users, Plus, CheckSquare, Sparkles, Clock, Check, Package, Trash2, AlertCircle, Calendar } from 'lucide-react';
+import { Car, User, Wrench, ShieldAlert, Users, Plus, CheckSquare, Sparkles, Clock, Check, Package, Trash2, AlertCircle, Calendar, Search, X } from 'lucide-react';
 import { parseAndNormalizeDate, formatDateSpanish } from '../utils/dateUtils';
 import { resolveAssignedMechanic, isDemoMechanicName } from '../utils/orderShareUtils';
+import { matchesQuery } from '../utils/searchUtils';
 
 interface NewWorkOrderModalProps {
   clients: Client[];
@@ -34,6 +35,8 @@ export function NewWorkOrderModal({
   const [selectedClientId, setSelectedClientId] = useState<string>(preselectedClient?.id || '');
   const [clienteNombre, setClienteNombre] = useState(preselectedClient?.nombre || '');
   const [clienteTelefono, setClienteTelefono] = useState(preselectedClient?.telefono || '');
+  const [patenteSearchQuery, setPatenteSearchQuery] = useState('');
+  const [showPatenteResults, setShowPatenteResults] = useState(false);
 
   // Vehicle Info
   const [patente, setPatente] = useState(preselectedVehicle?.patente || '');
@@ -197,6 +200,23 @@ export function NewWorkOrderModal({
     );
   };
 
+  const applyVehicleFields = (v: Vehicle) => {
+    setPatente(v.patente || '');
+    setMarca(v.marca || '');
+    setModelo(v.modelo || '');
+    setAnio(v.anio || 2021);
+    setKilometraje(v.kilometraje || 0);
+    if (v.nivelCombustible) {
+      setNivelCombustible(v.nivelCombustible);
+    }
+    setObservacionesVisuales(v.observacionesVisuales || '');
+    if (v.kilometraje) {
+      setCustomProximoKm(String(Number(v.kilometraje) + (Number(intervaloKm) || 5000)));
+    } else {
+      setCustomProximoKm('');
+    }
+  };
+
   const handleSelectClient = (clientId: string) => {
     setSelectedClientId(clientId);
     const found = clients.find((c) => c.id === clientId);
@@ -204,18 +224,76 @@ export function NewWorkOrderModal({
       setClienteNombre(found.nombre);
       setClienteTelefono(found.telefono);
       if (found.vehiculos.length > 0) {
-        const v = found.vehiculos[0];
-        setPatente(v.patente);
-        setMarca(v.marca);
-        setModelo(v.modelo);
-        setAnio(v.anio);
-        setKilometraje(v.kilometraje);
-        if (v.kilometraje) {
-          setCustomProximoKm(String(Number(v.kilometraje) + (Number(intervaloKm) || 5000)));
-        }
+        applyVehicleFields(found.vehiculos[0]);
       }
+    } else {
+      setClienteNombre('');
+      setClienteTelefono('');
+      setPatente('');
+      setMarca('');
+      setModelo('');
+      setAnio(2021);
+      setKilometraje(60000);
+      setObservacionesVisuales('');
+      setCustomProximoKm('');
     }
   };
+
+  const handleSelectClientAndVehicle = (client: Client, vehicle?: Vehicle) => {
+    setSelectedClientId(client.id);
+    setClienteNombre(client.nombre);
+    setClienteTelefono(client.telefono);
+    if (vehicle) {
+      applyVehicleFields(vehicle);
+    } else if (client.vehiculos.length > 0) {
+      applyVehicleFields(client.vehiculos[0]);
+    }
+    setPatenteSearchQuery('');
+    setShowPatenteResults(false);
+  };
+
+  const patenteSearchMatches = useMemo(() => {
+    const q = patenteSearchQuery.trim();
+    if (!q) return [];
+    const results: Array<{ client: Client; vehicle?: Vehicle }> = [];
+
+    clients.forEach((c) => {
+      const clientMatches = matchesQuery(c.nombre, q) || matchesQuery(c.telefono, q);
+      const vehicles = c.vehiculos || [];
+
+      if (vehicles.length === 0) {
+        if (clientMatches) {
+          results.push({ client: c });
+        }
+        return;
+      }
+
+      vehicles.forEach((v) => {
+        const vehicleMatches =
+          matchesQuery(v.patente, q) ||
+          matchesQuery(v.marca, q) ||
+          matchesQuery(v.modelo, q);
+
+        if (vehicleMatches || clientMatches) {
+          results.push({ client: c, vehicle: v });
+        }
+      });
+    });
+
+    // Prioritize exact/patente matches first
+    results.sort((a, b) => {
+      const aPat = matchesQuery(a.vehicle?.patente, q) ? 0 : 1;
+      const bPat = matchesQuery(b.vehicle?.patente, q) ? 0 : 1;
+      return aPat - bPat;
+    });
+
+    return results.slice(0, 25);
+  }, [clients, patenteSearchQuery]);
+
+  const selectedClientObj = useMemo(
+    () => clients.find((c) => c.id === selectedClientId),
+    [clients, selectedClientId]
+  );
 
   const applyIntervalDefaults = (km: number) => {
     setIntervaloKm(km);
@@ -463,20 +541,108 @@ export function NewWorkOrderModal({
             </h4>
 
             {clients.length > 0 && (
-              <div>
-                <label className="text-[11px] font-semibold text-slate-500">Seleccionar Cliente Existente:</label>
-                <select
-                  value={selectedClientId}
-                  onChange={(e) => handleSelectClient(e.target.value)}
-                  className="w-full mt-1 p-2 bg-white border border-slate-200 rounded-lg text-xs"
-                >
-                  <option value="">-- O registrar nuevo cliente --</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre} ({c.telefono})
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2.5">
+                {/* Quick Search by Patente or Client */}
+                <div className="relative bg-amber-50/90 p-2.5 rounded-xl border border-amber-300">
+                  <label className="text-[11px] font-extrabold text-amber-950 flex items-center gap-1.5 uppercase tracking-wide">
+                    <Search className="w-3.5 h-3.5 text-amber-600" />
+                    Buscar Rápido por Patente o Cliente:
+                  </label>
+                  <div className="relative mt-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={patenteSearchQuery}
+                      onFocus={() => setShowPatenteResults(true)}
+                      onChange={(e) => {
+                        setPatenteSearchQuery(e.target.value);
+                        setShowPatenteResults(true);
+                      }}
+                      placeholder="Escribe la patente (ej: AE 452 XY), marca o nombre..."
+                      className="w-full pl-9 pr-8 py-2 bg-white border border-amber-400 rounded-lg text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-amber-500/30 focus:border-amber-600"
+                    />
+                    {patenteSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPatenteSearchQuery('');
+                          setShowPatenteResults(false);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
+                        title="Limpiar búsqueda"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {showPatenteResults && patenteSearchQuery.trim().length > 0 && (
+                    <div className="mt-1.5 bg-white rounded-xl border border-slate-200 shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100 z-20 relative">
+                      {patenteSearchMatches.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-slate-500">
+                          No se encontró ninguna patente o cliente con "<strong className="text-slate-800">{patenteSearchQuery}</strong>". Puedes registrarlo abajo.
+                        </div>
+                      ) : (
+                        patenteSearchMatches.map(({ client, vehicle }, idx) => (
+                          <button
+                            key={`${client.id}_${vehicle?.id || idx}`}
+                            type="button"
+                            onClick={() => handleSelectClientAndVehicle(client, vehicle)}
+                            className="w-full text-left px-3 py-2.5 hover:bg-amber-50 transition-colors flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {vehicle?.patente && (
+                                  <span className="px-2 py-0.5 bg-slate-900 text-amber-400 font-mono font-black text-[11px] rounded">
+                                    {vehicle.patente}
+                                  </span>
+                                )}
+                                <span className="text-xs font-bold text-slate-900 truncate">
+                                  {client.nombre}
+                                </span>
+                                {client.telefono && (
+                                  <span className="text-[11px] text-slate-500 font-medium">
+                                    ({client.telefono})
+                                  </span>
+                                )}
+                              </div>
+                              {vehicle && (
+                                <p className="text-[11px] text-slate-600 mt-0.5">
+                                  {vehicle.marca} {vehicle.modelo} {vehicle.anio ? `(${vehicle.anio})` : ''} • {Number(vehicle.kilometraje || 0).toLocaleString('es-PY')} km
+                                </p>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md shrink-0">
+                              Seleccionar
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-500">O Seleccionar de la Lista de Clientes:</label>
+                  <select
+                    value={selectedClientId}
+                    onChange={(e) => handleSelectClient(e.target.value)}
+                    className="w-full mt-1 p-2 bg-white border border-slate-200 rounded-lg text-xs"
+                  >
+                    <option value="">-- O registrar nuevo cliente --</option>
+                    {clients.map((c) => {
+                      const patentesStr = (c.vehiculos || [])
+                        .map((v) => v.patente)
+                        .filter(Boolean)
+                        .join(', ');
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre} ({c.telefono || 'Sin tel'}){patentesStr ? ` — ${patentesStr}` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
               </div>
             )}
 
@@ -507,10 +673,35 @@ export function NewWorkOrderModal({
 
           {/* Vehicle Check-In */}
           <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-600 flex items-center gap-1">
-              <Car className="w-4 h-4" />
-              2. Ficha del Vehículo
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-600 flex items-center gap-1">
+                <Car className="w-4 h-4" />
+                2. Ficha del Vehículo
+              </h4>
+
+              {selectedClientObj && selectedClientObj.vehiculos.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-semibold text-slate-500">Vehículos del cliente:</span>
+                  {selectedClientObj.vehiculos.map((v) => {
+                    const isCurrent = v.patente.toUpperCase() === patente.toUpperCase();
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => applyVehicleFields(v)}
+                        className={`px-2 py-0.5 rounded-md font-mono font-bold text-[10px] border transition-colors ${
+                          isCurrent
+                            ? 'bg-slate-900 text-amber-400 border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-300 hover:border-amber-400'
+                        }`}
+                      >
+                        {v.patente} ({v.marca})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-3 gap-3">
               <div>
