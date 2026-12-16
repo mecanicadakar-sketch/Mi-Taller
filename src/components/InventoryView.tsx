@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { InventoryItem } from '../types/tallerya';
-import { Search, Plus, Package, AlertTriangle, ArrowUpDown, Edit3, Trash2, CheckCircle2, CheckSquare, Square, RefreshCw } from 'lucide-react';
+import { Search, Plus, Package, AlertTriangle, ArrowUpDown, Edit3, Trash2, CheckCircle2, CheckSquare, Square, RefreshCw, ArrowLeft } from 'lucide-react';
 import { matchesQuery } from '../utils/searchUtils';
+import { useBackButtonModal } from '../utils/backNavigation';
 
 interface InventoryViewProps {
   inventory: InventoryItem[];
@@ -11,6 +12,7 @@ interface InventoryViewProps {
   onDeleteMultipleInventory?: (inventoryIds: string[]) => Promise<void>;
   searchTerm?: string;
   setSearchTerm?: (term: string) => void;
+  onBackToDashboard?: () => void;
 }
 
 export function InventoryView({
@@ -21,6 +23,7 @@ export function InventoryView({
   onDeleteMultipleInventory,
   searchTerm = '',
   setSearchTerm,
+  onBackToDashboard,
 }: InventoryViewProps) {
   const [localSearch, setLocalSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('todas');
@@ -32,6 +35,13 @@ export function InventoryView({
   const [selectedInventoryIds, setSelectedInventoryIds] = useState<string[]>([]);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
+
+  useBackButtonModal(showAddModal, () => {
+    setShowAddModal(false);
+    setEditingItem(null);
+  }, 'inventory-add-modal');
+  useBackButtonModal(!!itemToDelete, () => setItemToDelete(null), 'inventory-delete-modal');
+  useBackButtonModal(showBatchDeleteConfirm, () => setShowBatchDeleteConfirm(false), 'inventory-batch-delete');
 
   // Form states
   const [codigo, setCodigo] = useState('');
@@ -154,9 +164,21 @@ export function InventoryView({
     <div className="p-6 space-y-6 relative pb-24">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Inventario y Repuestos</h2>
-          <p className="text-xs text-slate-500">Control de existencia de filtros, aceites, piezas y líquidos</p>
+        <div className="space-y-1.5">
+          {onBackToDashboard && (
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 text-slate-700" />
+              <span>Volver al Menú Principal</span>
+            </button>
+          )}
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Inventario y Repuestos</h2>
+            <p className="text-xs text-slate-500">Control de existencia de filtros, aceites, piezas y líquidos</p>
+          </div>
         </div>
 
         <button
@@ -427,18 +449,20 @@ export function InventoryView({
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-lg">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
+              <h3 className="font-bold text-slate-900 text-base sm:text-lg">
                 {editingItem ? 'Editar Repuesto de Inventario' : 'Agregar Repuesto al Inventario'}
               </h3>
               <button
+                type="button"
                 onClick={() => {
                   setShowAddModal(false);
                   setEditingItem(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 text-xl font-bold"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer"
               >
-                &times;
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver</span>
               </button>
             </div>
 

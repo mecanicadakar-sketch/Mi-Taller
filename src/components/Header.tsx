@@ -6,7 +6,6 @@ import {
   LogOut,
   Building2,
   Car,
-  Smartphone,
   CreditCard,
   Menu,
   X,
@@ -34,7 +33,6 @@ interface HeaderProps {
   onOpenAuth: (mode?: 'login' | 'register') => void;
   onSignOut: () => void;
   onOpenClientLookup: () => void;
-  onInstallApp?: () => void;
   onOpenSubscriptionModal: () => void;
   onOpenGoogleSheetsModal?: () => void;
   onOpenMobileMenu?: () => void;
@@ -60,7 +58,6 @@ export function Header({
   onOpenAuth,
   onSignOut,
   onOpenClientLookup,
-  onInstallApp,
   onOpenSubscriptionModal,
   onOpenGoogleSheetsModal,
   onOpenMobileMenu,
@@ -413,19 +410,6 @@ export function Header({
           <span className="hidden sm:inline">Suscripción</span>
           <span className="sm:hidden font-extrabold text-[11px] text-amber-700">Plan</span>
         </button>
-
-        {/* Install App Button (Visible on Mobile & Desktop) */}
-        {onInstallApp && (
-          <button
-            onClick={onInstallApp}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-900 font-bold text-xs rounded-xl border border-emerald-500/40 transition-colors shadow-xs shrink-0"
-            title="Instala MiTaller en tu Celular o PC"
-          >
-            <Smartphone className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="hidden sm:inline">Instalar App</span>
-            <span className="sm:hidden font-extrabold text-[11px] text-emerald-700">App</span>
-          </button>
-        )}
 
         {/* Workshop Profile / Multi-Tenant Auth Header Controls */}
         {currentUser ? (

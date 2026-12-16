@@ -14,7 +14,8 @@ import {
   User,
   Sparkles,
   Info,
-  Wrench
+  Wrench,
+  ArrowLeft
 } from 'lucide-react';
 import { Workshop } from '../types/tallerya';
 import { updateWorkshopProfile } from '../services/tallerService';
@@ -24,12 +25,14 @@ interface WorkshopSettingsViewProps {
   workshop: Workshop | null;
   onUpdateWorkshop: (updated: Workshop) => void;
   onCopyClientPortalLink?: () => void;
+  onBackToDashboard?: () => void;
 }
 
 export function WorkshopSettingsView({
   workshop,
   onUpdateWorkshop,
-  onCopyClientPortalLink
+  onCopyClientPortalLink,
+  onBackToDashboard
 }: WorkshopSettingsViewProps) {
   const { showSuccess, showError } = useToast();
   const [nombreTaller, setNombreTaller] = useState(workshop?.nombreTaller || '');
@@ -125,6 +128,18 @@ export function WorkshopSettingsView({
         
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
+            {onBackToDashboard && (
+              <div className="mb-1">
+                <button
+                  type="button"
+                  onClick={onBackToDashboard}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800/90 hover:bg-slate-700 text-slate-100 font-bold text-xs rounded-xl border border-slate-700 transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 text-amber-400" />
+                  <span>Volver al Menú Principal</span>
+                </button>
+              </div>
+            )}
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-500/10 border border-amber-500/30 rounded-full text-amber-400 text-xs font-extrabold uppercase tracking-wider">
               <Building2 className="w-3.5 h-3.5" />
               <span>Personalización del Taller</span>

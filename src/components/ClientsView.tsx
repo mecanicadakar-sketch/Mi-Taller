@@ -32,12 +32,14 @@ import {
   ShieldCheck,
   Printer,
   Download,
+  ArrowLeft,
 } from 'lucide-react';
 import { matchesQuery } from '../utils/searchUtils';
 import { formatDateSpanish, parseAndNormalizeDate } from '../utils/dateUtils';
 import { resolveProximoKm } from '../services/whatsappReminderService';
 import { VehicleReportModal } from './VehicleReportModal';
 import { downloadVehicleHistoryPDF } from '../utils/vehicleReportUtils';
+import { useBackButtonModal } from '../utils/backNavigation';
 
 interface ClientsViewProps {
   clients: Client[];
@@ -50,6 +52,7 @@ interface ClientsViewProps {
   onNewWorkOrderForVehicle: (client: Client, vehicle: Vehicle) => void;
   searchTerm?: string;
   setSearchTerm?: (term: string) => void;
+  onBackToDashboard?: () => void;
 }
 
 export function ClientsView({
@@ -63,6 +66,7 @@ export function ClientsView({
   onNewWorkOrderForVehicle,
   searchTerm = '',
   setSearchTerm,
+  onBackToDashboard,
 }: ClientsViewProps) {
   const [localSearch, setLocalSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -78,6 +82,12 @@ export function ClientsView({
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
+
+  useBackButtonModal(showAddModal, () => setShowAddModal(false), 'clients-add-modal');
+  useBackButtonModal(!!clientToDelete, () => setClientToDelete(null), 'clients-delete-modal');
+  useBackButtonModal(!!selectedVehicleHistory, () => setSelectedVehicleHistory(null), 'clients-vehicle-history');
+  useBackButtonModal(!!reportVehicleTarget, () => setReportVehicleTarget(null), 'clients-vehicle-report');
+  useBackButtonModal(showBatchDeleteConfirm, () => setShowBatchDeleteConfirm(false), 'clients-batch-delete');
 
   // Edit Client Modal State
   const [editingClient, setEditingClient] = useState<Client | null>(null);
@@ -316,9 +326,21 @@ export function ClientsView({
     <div className="p-6 space-y-6 relative pb-24">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Clientes y Vehículos</h2>
-          <p className="text-xs text-slate-500">Registro de propietarios y fichas técnicas de sus vehículos</p>
+        <div className="space-y-1.5">
+          {onBackToDashboard && (
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 text-slate-700" />
+              <span>Volver al Menú Principal</span>
+            </button>
+          )}
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Clientes y Vehículos</h2>
+            <p className="text-xs text-slate-500">Registro de propietarios y fichas técnicas de sus vehículos</p>
+          </div>
         </div>
 
         <button
@@ -641,13 +663,15 @@ export function ClientsView({
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-lg">Registrar Nuevo Cliente</h3>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
+              <h3 className="font-bold text-slate-900 text-base sm:text-lg">Registrar Nuevo Cliente</h3>
               <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-xl font-bold"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer"
               >
-                &times;
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver</span>
               </button>
             </div>
 

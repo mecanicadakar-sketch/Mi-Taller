@@ -17,11 +17,13 @@ import {
   MessageCircle,
   Download,
   Printer,
+  ArrowLeft,
 } from 'lucide-react';
 import { matchesQuery } from '../utils/searchUtils';
 import { detectDuplicateWorkOrders } from '../services/googleDriveImportService';
 import { downloadOrderPDF, sendOrderWhatsApp } from '../utils/orderShareUtils';
 import { useToast } from '../context/ToastContext';
+import { useBackButtonModal } from '../utils/backNavigation';
 
 interface WorkOrdersViewProps {
   workOrders: WorkOrder[];
@@ -33,6 +35,7 @@ interface WorkOrdersViewProps {
   searchTerm?: string;
   setSearchTerm?: (term: string) => void;
   isSyncing?: boolean;
+  onBackToDashboard?: () => void;
 }
 
 const STATUS_CONFIG: Record<OrderStatus, { label: string; bg: string; text: string; border: string }> = {
@@ -60,6 +63,7 @@ export function WorkOrdersView({
   searchTerm = '',
   setSearchTerm,
   isSyncing = false,
+  onBackToDashboard,
 }: WorkOrdersViewProps) {
   const { showSuccess, showError } = useToast();
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
@@ -71,6 +75,9 @@ export function WorkOrdersView({
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState<boolean>(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState<boolean>(false);
+
+  useBackButtonModal(!!orderToDelete, () => setOrderToDelete(null), 'delete-order-confirm');
+  useBackButtonModal(showBatchDeleteConfirm, () => setShowBatchDeleteConfirm(false), 'batch-delete-orders-confirm');
 
   const handleQuickWhatsApp = (e: React.MouseEvent, order: WorkOrder) => {
     e.stopPropagation();
@@ -171,9 +178,21 @@ export function WorkOrdersView({
     <div className="p-6 space-y-6 relative pb-24">
       {/* Top Controls Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Órdenes de Trabajo</h2>
-          <p className="text-xs text-slate-500">Gestión de diagnósticos, reparaciones y entregas</p>
+        <div className="space-y-1.5">
+          {onBackToDashboard && (
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 text-slate-700" />
+              <span>Volver al Menú Principal</span>
+            </button>
+          )}
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Órdenes de Trabajo</h2>
+            <p className="text-xs text-slate-500">Gestión de diagnósticos, reparaciones y entregas</p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

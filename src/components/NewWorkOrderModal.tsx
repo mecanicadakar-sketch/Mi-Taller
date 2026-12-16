@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { WorkOrder, Client, Vehicle, Mechanic, MantenimientoChecklist, InventoryItem, ServiceItem } from '../types/tallerya';
-import { Car, User, Wrench, ShieldAlert, Users, Plus, CheckSquare, Sparkles, Clock, Check, Package, Trash2, AlertCircle, Calendar, Search, X } from 'lucide-react';
+import { Car, User, Wrench, ShieldAlert, Users, Plus, CheckSquare, Sparkles, Clock, Check, Package, Trash2, AlertCircle, Calendar, Search, X, ArrowLeft } from 'lucide-react';
 import { parseAndNormalizeDate, formatDateSpanish } from '../utils/dateUtils';
 import { resolveAssignedMechanic, isDemoMechanicName } from '../utils/orderShareUtils';
 import { matchesQuery } from '../utils/searchUtils';
@@ -486,17 +486,18 @@ export function NewWorkOrderModal({
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
       <div className="bg-white rounded-2xl max-w-2xl w-full flex flex-col max-h-[92vh] shadow-2xl border border-slate-200 overflow-hidden">
         {/* Fixed Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:p-5 shrink-0 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:p-5 shrink-0 bg-white gap-2">
           <div>
-            <h3 className="font-bold text-slate-900 text-lg">Ingreso de Vehículo - Nueva Órden de Trabajo</h3>
+            <h3 className="font-bold text-slate-900 text-base sm:text-lg">Ingreso de Vehículo - Nueva Órden de Trabajo</h3>
             <p className="text-xs text-slate-500">Formulario de recepción y check-in inicial</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 text-2xl font-bold leading-none p-1"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors shrink-0 cursor-pointer"
           >
-            &times;
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver</span>
           </button>
         </div>
 

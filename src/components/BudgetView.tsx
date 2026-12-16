@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Budget, Workshop } from '../types/tallerya';
 import { PrintBudgetModal } from './PrintBudgetModal';
-import { Plus, Printer, Edit, Trash2, Search, X, Save, Send, CheckSquare, Square, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Plus, Printer, Edit, Trash2, Search, X, Save, Send, CheckSquare, Square, RefreshCw, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { matchesQuery } from '../utils/searchUtils';
 import { formatDateSpanish } from '../utils/dateUtils';
+import { useBackButtonModal } from '../utils/backNavigation';
 
 interface BudgetViewProps {
   budgets: Budget[];
@@ -14,6 +15,7 @@ interface BudgetViewProps {
   onDeleteMultipleBudgets?: (budgetIds: string[]) => Promise<void>;
   searchTerm?: string;
   setSearchTerm?: (term: string) => void;
+  onBackToDashboard?: () => void;
 }
 
 export function BudgetView({
@@ -25,6 +27,7 @@ export function BudgetView({
   onDeleteMultipleBudgets,
   searchTerm = '',
   setSearchTerm,
+  onBackToDashboard,
 }: BudgetViewProps) {
   const [selectedForPrint, setSelectedForPrint] = useState<Budget | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -36,6 +39,14 @@ export function BudgetView({
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<string[]>([]);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
+
+  useBackButtonModal(showAddModal, () => {
+    setShowAddModal(false);
+    setEditingBudget(null);
+  }, 'budget-add-modal');
+  useBackButtonModal(!!selectedForPrint, () => setSelectedForPrint(null), 'budget-print-modal');
+  useBackButtonModal(!!budgetToDelete, () => setBudgetToDelete(null), 'budget-delete-modal');
+  useBackButtonModal(showBatchDeleteConfirm, () => setShowBatchDeleteConfirm(false), 'budget-batch-delete');
 
   const handleShareWhatsApp = (b: Budget) => {
     let savedHeader = {
@@ -272,9 +283,21 @@ export function BudgetView({
     <div className="p-6 space-y-6 relative pb-24">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Presupuestos y Cotizaciones</h2>
-          <p className="text-xs text-slate-500">Crea y edita presupuestos detallados para enviar o imprimir</p>
+        <div className="space-y-1.5">
+          {onBackToDashboard && (
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 text-slate-700" />
+              <span>Volver al Menú Principal</span>
+            </button>
+          )}
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Presupuestos y Cotizaciones</h2>
+            <p className="text-xs text-slate-500">Crea y edita presupuestos detallados para enviar o imprimir</p>
+          </div>
         </div>
 
         <button
@@ -523,18 +546,19 @@ export function BudgetView({
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-2xl border border-slate-200 my-8">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
-                <Edit className="w-5 h-5 text-amber-500" />
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
+              <h3 className="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
+                <Edit className="w-5 h-5 text-amber-500 shrink-0" />
                 {editingBudget ? `Editar Presupuesto: ${editingBudget.numeroPresupuesto}` : 'Nuevo Presupuesto MiTaller'}
               </h3>
               <button
                 type="button"
                 onClick={handleCloseModal}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                title="Cerrar ventana"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer"
+                title="Volver"
               >
-                <X className="w-5 h-5" />
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver</span>
               </button>
             </div>
 
