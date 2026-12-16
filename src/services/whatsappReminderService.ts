@@ -794,6 +794,22 @@ export function calculateReminders(
 }
 
 /**
+ * Normalizes legacy/auto-generated Dakar workshop names for WhatsApp reminders
+ * while preserving custom names for all other workshops.
+ */
+export function formatWorkshopReminderName(tallerNombre?: string): string {
+  const raw = (tallerNombre || '').trim();
+  if (!raw) return 'MiTaller Mecánico';
+  if (
+    /^(taller(\s+de)?\s+)?mecanicadakar$/i.test(raw) ||
+    /^(taller(\s+de)?\s+)?mec[aá]nica\s+dakar$/i.test(raw)
+  ) {
+    return 'Taller de Mecánica Dakar';
+  }
+  return raw;
+}
+
+/**
  * Builds standard Spanish WhatsApp message text with the exact service date
  * and expiration calculated by months.
  */
@@ -802,6 +818,7 @@ export function buildWhatsAppMessage(
   tallerNombre = 'MiTaller Mecánico',
   customNote?: string
 ): string {
+  const formattedTallerNombre = formatWorkshopReminderName(tallerNombre);
   const vehiculoDesc = `${reminder.vehiculo.marca} ${reminder.vehiculo.modelo} ${reminder.vehiculo.patente ? `(${reminder.vehiculo.patente})` : ''}`.trim();
   const fechaRealizada = reminder.ultimoServiceFechaFormateada;
   const fechaVence = reminder.fechaVencimientoFormateada;
@@ -811,7 +828,7 @@ export function buildWhatsAppMessage(
     : (reminder.proximoKmService || 0);
   const kmProximoStr = kmProximo > 0 ? `${kmProximo.toLocaleString('es-PY')} km` : null;
 
-  let text = `👋 Hola *${reminder.clientNombre}*, le saludamos de *${tallerNombre}*.\n\n`;
+  let text = `👋 Hola *${reminder.clientNombre}*, le saludamos de *${formattedTallerNombre}*.\n\n`;
 
   if (reminder.esMantenimientoCaja) {
     text += `🚗 Le informamos sobre el mantenimiento de *caja de cambios* de su vehículo *${vehiculoDesc}*.\n`;
