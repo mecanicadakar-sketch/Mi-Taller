@@ -311,10 +311,27 @@ export default function App() {
           localStorage.setItem(userMechanicsKey, JSON.stringify(cleanMechanics));
         }
 
+        const isMasterUser =
+          currentUser.email?.toLowerCase() === 'mecanicadakar@gmail.com' ||
+          currentUser.uid === '8zOO1dluXNhwYkxQFbAI1KetnQ2' ||
+          currentUser.uid === '8zOO1dluXNhwYkxQFbAl1KetnQ2';
+
+        const normalizeWorkshopName = (w: Workshop): Workshop => {
+          const currentName = (w.nombreTaller || '').trim();
+          if (
+            (isMasterUser && !currentName) ||
+            /^(taller(\s+de)?\s+)?mecanicadakar$/i.test(currentName)
+          ) {
+            return { ...w, nombreTaller: 'Taller de Mecánica Dakar' };
+          }
+          return w;
+        };
+
         if (data.workshop) {
-          setWorkshop(data.workshop);
-          localStorage.setItem(`mitaller_${currentUser.uid}_workshop`, JSON.stringify(data.workshop));
-          localStorage.setItem('mitaller_workshop_profile', JSON.stringify(data.workshop));
+          const normalizedWorkshop = normalizeWorkshopName(data.workshop);
+          setWorkshop(normalizedWorkshop);
+          localStorage.setItem(`mitaller_${currentUser.uid}_workshop`, JSON.stringify(normalizedWorkshop));
+          localStorage.setItem('mitaller_workshop_profile', JSON.stringify(normalizedWorkshop));
         } else {
           // Check cached workshop profile
           const cachedProfileStr = localStorage.getItem(`mitaller_${currentUser.uid}_workshop`) || localStorage.getItem('mitaller_workshop_profile');
@@ -324,25 +341,23 @@ export default function App() {
           }
 
           if (cachedProfile) {
-            setWorkshop(cachedProfile);
-            await createWorkshopProfile(cachedProfile);
+            const normalizedCached = normalizeWorkshopName(cachedProfile);
+            setWorkshop(normalizedCached);
+            await createWorkshopProfile(normalizedCached);
           } else {
             // Auto-create initial workshop profile doc in Firestore if missing
-            const defaultName = currentUser.displayName
+            const defaultName = isMasterUser
+              ? 'Taller de Mecánica Dakar'
+              : currentUser.displayName
               ? `Taller de ${currentUser.displayName}`
               : currentUser.email
               ? `Taller ${currentUser.email.split('@')[0]}`
-              : 'Mecanica Dakar';
-
-            const isMasterUser =
-              currentUser.email?.toLowerCase() === 'mecanicadakar@gmail.com' ||
-              currentUser.uid === '8zOO1dluXNhwYkxQFbAI1KetnQ2' ||
-              currentUser.uid === '8zOO1dluXNhwYkxQFbAl1KetnQ2';
+              : 'Taller de Mecánica Dakar';
 
             const newWorkshop: Workshop = {
               id: currentUser.uid,
               nombreTaller: defaultName,
-              nombreOwner: currentUser.displayName || 'Propietario',
+              nombreOwner: isMasterUser ? 'Mecánica Dakar' : (currentUser.displayName || 'Propietario'),
               email: currentUser.email || '',
               telefono: currentUser.phoneNumber || '',
               direccion: '',
