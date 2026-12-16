@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { onAuthStateChanged, signOut, User as FirebaseUser } from 'firebase/auth';
 import { auth, onFirestoreQuotaExhausted, FIRESTORE_UPGRADE_URL } from './lib/firebase';
 import {
@@ -49,6 +49,7 @@ import { deduplicateClients, deduplicateWorkOrders } from './services/googleDriv
 import { calculateReminders } from './services/whatsappReminderService';
 import { isDemoMechanicName } from './utils/orderShareUtils';
 import { getEffectivePlanInfo, countUniqueVehicles } from './utils/planUtils';
+import { pushBrowserHistoryStep, consumeTopBackHandler, useBackButtonModal } from './utils/backNavigation';
 
 import {
   INITIAL_CLIENTS,
@@ -73,7 +74,6 @@ import {
   X,
   Car,
   CreditCard,
-  Smartphone,
   Check,
   AlertTriangle,
   ExternalLink
@@ -99,7 +99,6 @@ export default function App() {
   const [showSubscriptionModal, setShowSubscriptionModal] = useState<boolean>(false);
   const [subscriptionLimitNotice, setSubscriptionLimitNotice] = useState<string | null>(null);
   const [showAdminPanelModal, setShowAdminPanelModal] = useState<boolean>(false);
-  const [showForceInstallModal, setShowForceInstallModal] = useState<boolean>(false);
   const [firestoreQuotaReached, setFirestoreQuotaReached] = useState<boolean>(false);
   const [quotaBannerDismissed, setQuotaBannerDismissed] = useState<boolean>(false);
 
@@ -167,6 +166,69 @@ export default function App() {
   // Preselected info for launching new work order
   const [preselectedClient, setPreselectedClient] = useState<Client | undefined>();
   const [preselectedVehicle, setPreselectedVehicle] = useState<Vehicle | undefined>();
+
+  // Mobile / browser Back button & main menu navigation support
+  const activeTabRef = useRef<string>(activeTab);
+  activeTabRef.current = activeTab;
+  const tabHistoryRef = useRef<string[]>(['dashboard']);
+
+  const navigateToTab = useCallback((nextTab: string) => {
+    if (nextTab === activeTabRef.current) return;
+    if (nextTab === 'dashboard') {
+      tabHistoryRef.current = ['dashboard'];
+      setActiveTab('dashboard');
+      return;
+    }
+    pushBrowserHistoryStep(`tab-${nextTab}`);
+    tabHistoryRef.current = [...tabHistoryRef.current.filter((t) => t !== nextTab), nextTab];
+    setActiveTab(nextTab);
+  }, []);
+
+  const goBackToMainMenu = useCallback(() => {
+    tabHistoryRef.current = ['dashboard'];
+    setActiveTab('dashboard');
+  }, []);
+
+  // Register open overlays with the hardware/browser Back button stack
+  useBackButtonModal(mobileMenuOpen, () => setMobileMenuOpen(false), 'mobile-menu');
+  useBackButtonModal(!!selectedOrder, () => setSelectedOrder(null), 'order-detail');
+  useBackButtonModal(showNewWorkOrderModal, () => setShowNewWorkOrderModal(false), 'new-work-order');
+  useBackButtonModal(showWhatsAppModal, () => setShowWhatsAppModal(false), 'whatsapp-reminders');
+  useBackButtonModal(showClientLookupModal, () => setShowClientLookupModal(false), 'client-lookup');
+  useBackButtonModal(showSubscriptionModal, () => {
+    setShowSubscriptionModal(false);
+    setSubscriptionLimitNotice(null);
+  }, 'subscription-modal');
+  useBackButtonModal(showMechanicsModal, () => setShowMechanicsModal(false), 'mechanics-modal');
+  useBackButtonModal(showAdminPanelModal, () => setShowAdminPanelModal(false), 'admin-panel-modal');
+  useBackButtonModal(showGoogleSheetsModal, () => setShowGoogleSheetsModal(false), 'google-sheets-modal');
+  useBackButtonModal(showDeleteDataModal, () => setShowDeleteDataModal(false), 'delete-data-modal');
+  useBackButtonModal(showGuideModal, () => setShowGuideModal(false), 'guide-modal');
+  useBackButtonModal(showImportModal, () => setShowImportModal(false), 'import-chat-modal');
+  useBackButtonModal(showAuthModal, () => setShowAuthModal(false), 'auth-modal');
+
+  useEffect(() => {
+    if (isClientPortalMode) return;
+    const handlePopState = () => {
+      if (consumeTopBackHandler()) {
+        return;
+      }
+      const stack = tabHistoryRef.current;
+      if (stack.length > 1) {
+        const nextStack = stack.slice(0, -1);
+        tabHistoryRef.current = nextStack;
+        const prevTab = nextStack[nextStack.length - 1] || 'dashboard';
+        setActiveTab(prevTab);
+        return;
+      }
+      if (activeTabRef.current !== 'dashboard') {
+        tabHistoryRef.current = ['dashboard'];
+        setActiveTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isClientPortalMode]);
 
   // Firebase Auth & Firestore Subscription Listener
   useEffect(() => {
@@ -1081,7 +1143,7 @@ export default function App() {
     } else {
       setWorkOrders((prev) => [customOrder, ...prev]);
     }
-    setActiveTab('orders');
+    navigateToTab('orders');
   };
 
   const totalWorkOrdersCount = workOrders.length;
@@ -1103,7 +1165,7 @@ export default function App() {
       <div className="hidden md:flex">
         <Sidebar
           activeTab={activeTab}
-          setActiveTab={setActiveTab}
+          setActiveTab={navigateToTab}
           workOrdersCount={totalWorkOrdersCount}
           lowStockCount={lowStockCount}
           remindersCount={remindersCount}
@@ -1123,7 +1185,6 @@ export default function App() {
           }}
           onOpenAdminPanel={() => setShowAdminPanelModal(true)}
           onOpenDeleteData={currentUser ? () => setShowDeleteDataModal(true) : undefined}
-          onInstallApp={() => setShowForceInstallModal(true)}
           onOpenGuideAssistant={() => setShowGuideModal(true)}
           onCopyClientPortalLink={handleCopyClientPortalLink}
           onOpenClientPortal={() => setIsClientPortalMode(true)}
@@ -1193,13 +1254,12 @@ export default function App() {
             setPreselectedVehicle(undefined);
             setShowNewWorkOrderModal(true);
           }}
-          onNewBudget={() => setActiveTab('budgets')}
+          onNewBudget={() => navigateToTab('budgets')}
           currentUser={currentUser}
           workshop={workshop}
           onOpenAuth={handleOpenAuth}
           onSignOut={handleSignOut}
           onOpenClientLookup={() => setShowClientLookupModal(true)}
-          onInstallApp={() => setShowForceInstallModal(true)}
           onOpenSubscriptionModal={() => {
             setSubscriptionLimitNotice(null);
             setShowSubscriptionModal(true);
@@ -1211,7 +1271,7 @@ export default function App() {
           inventory={inventory}
           budgets={budgets}
           onSelectOrder={setSelectedOrder}
-          onNavigateTab={setActiveTab}
+          onNavigateTab={navigateToTab}
           isSyncing={isSyncing}
           onOpenGuideAssistant={() => setShowGuideModal(true)}
           onCopyClientPortalLink={handleCopyClientPortalLink}
@@ -1229,7 +1289,7 @@ export default function App() {
                 setPreselectedVehicle(undefined);
                 setShowNewWorkOrderModal(true);
               }}
-              onNavigateTab={setActiveTab}
+              onNavigateTab={navigateToTab}
               onOpenGoogleSheetsModal={handleOpenGoogleSheetsModal}
               allowGoogleDriveImport={planInfo.allowGoogleDriveImport}
               onOpenWhatsAppReminders={() => setShowWhatsAppModal(true)}
@@ -1255,6 +1315,7 @@ export default function App() {
               searchTerm={searchTerm}
               setSearchTerm={setSearchTerm}
               isSyncing={isSyncing}
+              onBackToDashboard={goBackToMainMenu}
             />
           )}
 
@@ -1270,6 +1331,7 @@ export default function App() {
               onNewWorkOrderForVehicle={handleNewOrderForVehicle}
               searchTerm={searchTerm}
               setSearchTerm={setSearchTerm}
+              onBackToDashboard={goBackToMainMenu}
             />
           )}
 
@@ -1282,6 +1344,7 @@ export default function App() {
               onDeleteMultipleInventory={handleDeleteMultipleInventory}
               searchTerm={searchTerm}
               setSearchTerm={setSearchTerm}
+              onBackToDashboard={goBackToMainMenu}
             />
           )}
 
@@ -1295,6 +1358,7 @@ export default function App() {
               onDeleteMultipleBudgets={handleDeleteMultipleBudgets}
               searchTerm={searchTerm}
               setSearchTerm={setSearchTerm}
+              onBackToDashboard={goBackToMainMenu}
             />
           )}
 
@@ -1303,6 +1367,7 @@ export default function App() {
               workshop={workshop}
               onUpdateWorkshop={(updated) => setWorkshop(updated)}
               onCopyClientPortalLink={handleCopyClientPortalLink}
+              onBackToDashboard={goBackToMainMenu}
             />
           )}
         </main>
@@ -1322,7 +1387,7 @@ export default function App() {
             <Sidebar
               activeTab={activeTab}
               setActiveTab={(tab) => {
-                setActiveTab(tab);
+                navigateToTab(tab);
                 setMobileMenuOpen(false);
               }}
               workOrdersCount={totalWorkOrdersCount}
@@ -1367,10 +1432,6 @@ export default function App() {
                 setShowAdminPanelModal(true);
                 setMobileMenuOpen(false);
               }}
-              onInstallApp={() => {
-                setShowForceInstallModal(true);
-                setMobileMenuOpen(false);
-              }}
             />
           </div>
           <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
@@ -1380,7 +1441,7 @@ export default function App() {
       {/* Mobile Bottom Navigation Bar */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40 px-1.5 py-1.5 flex items-center justify-around text-slate-400 text-[10px] font-medium">
         <button
-          onClick={() => setActiveTab('dashboard')}
+          onClick={() => navigateToTab('dashboard')}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-lg ${
             activeTab === 'dashboard' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
@@ -1390,7 +1451,7 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveTab('orders')}
+          onClick={() => navigateToTab('orders')}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-lg relative ${
             activeTab === 'orders' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
@@ -1405,7 +1466,7 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveTab('clients')}
+          onClick={() => navigateToTab('clients')}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-lg ${
             activeTab === 'clients' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
@@ -1415,7 +1476,7 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveTab('inventory')}
+          onClick={() => navigateToTab('inventory')}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-lg relative ${
             activeTab === 'inventory' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
@@ -1436,15 +1497,6 @@ export default function App() {
         >
           <CreditCard className="w-5 h-5 text-amber-400" />
           <span>Plan</span>
-        </button>
-
-        {/* Install App Button for Mobile */}
-        <button
-          onClick={() => setShowForceInstallModal(true)}
-          className="flex flex-col items-center gap-0.5 p-1 rounded-lg text-emerald-400 font-extrabold hover:text-emerald-300"
-        >
-          <Smartphone className="w-5 h-5 text-emerald-400" />
-          <span>Instalar</span>
         </button>
 
         {/* Mobile Full Menu Drawer Trigger */}
@@ -1586,10 +1638,7 @@ export default function App() {
         initialMode={authMode}
       />
 
-      <InstallAppBanner
-        forceShow={showForceInstallModal}
-        onCloseForceShow={() => setShowForceInstallModal(false)}
-      />
+      <InstallAppBanner />
 
       <WhatsAppReminderModal
         isOpen={showWhatsAppModal}
@@ -1629,7 +1678,7 @@ export default function App() {
           setPreselectedVehicle(undefined);
           setShowNewWorkOrderModal(true);
         }}
-        onNavigateTab={setActiveTab}
+        onNavigateTab={navigateToTab}
         onOpenAuth={() => handleOpenAuth('login')}
       />
     </div>
