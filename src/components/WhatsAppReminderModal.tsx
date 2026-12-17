@@ -7,21 +7,16 @@ import {
   AlertTriangle,
   Clock,
   Send,
-  ExternalLink,
   Settings,
   ShieldCheck,
-  RefreshCw,
   Phone,
   Car,
-  ChevronRight,
-  Sliders,
-  Sparkles,
-  BellOff,
   History,
   Edit3,
   Copy,
   Check,
-  RotateCcw
+  RotateCcw,
+  Archive
 } from 'lucide-react';
 import { WorkOrder, Client } from '../types/tallerya';
 import { formatDateSpanish } from '../utils/dateUtils';
@@ -29,11 +24,23 @@ import {
   calculateReminders,
   buildWhatsAppMessage,
   getWhatsAppWebLink,
-  formatWhatsAppPhone,
   registrarUltimoAviso,
+  limpiarUltimoAviso,
+  markOrderReminderArchivedLocally,
+  unmarkOrderReminderArchivedLocally,
   MaintenanceReminderItem,
   TwilioConfig,
 } from '../services/whatsappReminderService';
+
+const ORDERLESS_NOTIFIED_KEY = 'mitaller_notified_vehicle_reminders';
+
+const getReminderStorageKey = (item: MaintenanceReminderItem): string => {
+  const patenteOrModel = (item.vehiculo.patente || `${item.vehiculo.marca}_${item.vehiculo.modelo}`)
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  return `${item.clientId}_${patenteOrModel}_${item.categoriaMantenimiento}`;
+};
 
 interface WhatsAppReminderModalProps {
   isOpen: boolean;
@@ -53,16 +60,25 @@ export function WhatsAppReminderModal({
   onUpdateWorkOrder,
 }: WhatsAppReminderModalProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [viewTab, setViewTab] = useState<'pending' | 'archived'>('pending');
   const [filterType, setFilterType] = useState<'all' | 'overdue' | 'due_soon'>('all');
   const [timeWindowFilter, setTimeWindowFilter] = useState<'all' | 'overdue' | '30days' | '60days'>('all');
   const [selectedServiceFilter, setSelectedServiceFilter] = useState<'all' | 'motor_5k' | 'motor_10k' | 'caja' | 'distribucion'>('all');
-  const [hideRecentlyNotified, setHideRecentlyNotified] = useState(false);
   const [selectedReminder, setSelectedReminder] = useState<MaintenanceReminderItem | null>(null);
   const [customNote, setCustomNote] = useState('');
   const [editedMessage, setEditedMessage] = useState('');
   const [copiedSuccess, setCopiedSuccess] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
-  const [sentLog, setSentLog] = useState<Set<string>>(new Set());
+  const [lastArchivedNotice, setLastArchivedNotice] = useState<string | null>(null);
+  const [archiveRevision, setArchiveRevision] = useState(0);
+  const [orderlessNotified, setOrderlessNotified] = useState<Record<string, string>>(() => {
+    try {
+      const saved = localStorage.getItem(ORDERLESS_NOTIFIED_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
   // Twilio settings (saved in LocalStorage)
   const [twilioConfig, setTwilioConfig] = useState<TwilioConfig>(() => {
@@ -80,17 +96,46 @@ export function WhatsAppReminderModal({
   // Compute maintenance reminders dynamically (based strictly on date and months)
   const reminders = useMemo(() => {
     return calculateReminders(workOrders, clients);
-  }, [workOrders, clients]);
+  }, [workOrders, clients, archiveRevision]);
+
+  const isItemNotified = (item: MaintenanceReminderItem): boolean => {
+    if (item.ordenTrabajoId) {
+      return Boolean(item.yaNotificado);
+    }
+    return Boolean(item.yaNotificado || orderlessNotified[getReminderStorageKey(item)]);
+  };
+
+  const getItemNotifiedDate = (item: MaintenanceReminderItem): string | undefined => {
+    if (item.ordenTrabajoId) {
+      return item.ultimoAviso;
+    }
+    return item.ultimoAviso || orderlessNotified[getReminderStorageKey(item)];
+  };
+
+  const { pendingReminders, archivedReminders } = useMemo(() => {
+    const pending: MaintenanceReminderItem[] = [];
+    const archived: MaintenanceReminderItem[] = [];
+    reminders.forEach((item) => {
+      const notified = item.ordenTrabajoId
+        ? Boolean(item.yaNotificado)
+        : Boolean(item.yaNotificado || orderlessNotified[getReminderStorageKey(item)]);
+      if (notified) {
+        archived.push(item);
+      } else {
+        pending.push(item);
+      }
+    });
+    return { pendingReminders: pending, archivedReminders: archived };
+  }, [reminders, orderlessNotified]);
 
   const filteredReminders = useMemo(() => {
-    return reminders.filter((item) => {
-      // Filter by quick button status
-      if (filterType === 'overdue' && item.estadoRecordatorio !== 'overdue') return false;
-      if (filterType === 'due_soon' && item.estadoRecordatorio !== 'due_soon') return false;
+    const sourceList = viewTab === 'archived' ? archivedReminders : pendingReminders;
 
-      // Filter out recently notified if toggle is active
-      if (hideRecentlyNotified && item.notificadoRecientemente) {
-        return false;
+    return sourceList.filter((item) => {
+      // Filter by quick button status (in pending tab)
+      if (viewTab === 'pending') {
+        if (filterType === 'overdue' && item.estadoRecordatorio !== 'overdue') return false;
+        if (filterType === 'due_soon' && item.estadoRecordatorio !== 'due_soon') return false;
       }
 
       // Filter by Time Window
@@ -133,13 +178,18 @@ export function WhatsAppReminderModal({
 
       return matchClient || matchPhone || matchMarca || matchModelo || matchPatente;
     });
-  }, [reminders, filterType, timeWindowFilter, selectedServiceFilter, hideRecentlyNotified, searchTerm]);
+  }, [viewTab, pendingReminders, archivedReminders, filterType, timeWindowFilter, selectedServiceFilter, searchTerm]);
 
   const stats = useMemo(() => {
-    const overdue = reminders.filter((r) => r.estadoRecordatorio === 'overdue').length;
-    const dueSoon = reminders.filter((r) => r.estadoRecordatorio === 'due_soon').length;
-    return { total: reminders.length, overdue, dueSoon };
-  }, [reminders]);
+    const overdue = pendingReminders.filter((r) => r.estadoRecordatorio === 'overdue').length;
+    const dueSoon = pendingReminders.filter((r) => r.estadoRecordatorio === 'due_soon').length;
+    return {
+      total: pendingReminders.length,
+      overdue,
+      dueSoon,
+      archived: archivedReminders.length,
+    };
+  }, [pendingReminders, archivedReminders]);
 
   if (!isOpen) return null;
 
@@ -173,24 +223,87 @@ export function WhatsAppReminderModal({
     }
   };
 
+  const archiveReminderItem = (item: MaintenanceReminderItem, messagePrefix = 'Aviso enviado a') => {
+    const nowIso = new Date().toISOString();
+
+    if (item.ordenTrabajoId) {
+      markOrderReminderArchivedLocally(item.ordenTrabajoId, item.categoriaMantenimiento, nowIso);
+      setArchiveRevision((r) => r + 1);
+      const targetWo = workOrders.find((w) => w.id === item.ordenTrabajoId);
+      if (targetWo) {
+        const updatedWo = registrarUltimoAviso(targetWo, nowIso);
+        if (onUpdateWorkOrder) {
+          onUpdateWorkOrder(updatedWo);
+        }
+      }
+    } else {
+      const storageKey = getReminderStorageKey(item);
+      setOrderlessNotified((prev) => {
+        const next = { ...prev, [storageKey]: nowIso };
+        try {
+          localStorage.setItem(ORDERLESS_NOTIFIED_KEY, JSON.stringify(next));
+        } catch (err) {
+          console.warn('Could not persist orderless reminder notice:', err);
+        }
+        return next;
+      });
+    }
+
+    setLastArchivedNotice(
+      `${messagePrefix} ${item.clientNombre} (${item.vehiculo.patente || item.vehiculo.modelo}). Se movió a "Enviados / Guardados" y se reactivará automáticamente cuando realice un nuevo mantenimiento.`
+    );
+    setTimeout(() => {
+      setLastArchivedNotice((current) =>
+        current && current.includes(item.clientNombre) ? null : current
+      );
+    }, 6500);
+  };
+
   const handleSendWhatsApp = (item: MaintenanceReminderItem, directCustomText?: string) => {
     const textToSend = directCustomText !== undefined && directCustomText.trim() !== ''
       ? directCustomText
       : buildWhatsAppMessage(item, tallerNombre, customNote);
     const link = getWhatsAppWebLink(item, tallerNombre, customNote, textToSend);
-    window.open(link, '_blank');
-    setSentLog((prev) => new Set(prev).add(`${item.clientId}_${item.vehiculo.patente}`));
 
-    // Update work order with 'ultimoAviso' timestamp to track notifications & prevent duplicates
+    // Persist archive before opening WhatsApp so mobile tab/app switching never drops the update
+    archiveReminderItem(item, 'Aviso enviado a');
+    window.open(link, '_blank');
+  };
+
+  const handleMarkAsSentOnly = (item: MaintenanceReminderItem) => {
+    archiveReminderItem(item, 'Marcado como ya enviado para');
+  };
+
+  const handleReactivateReminder = (item: MaintenanceReminderItem) => {
     if (item.ordenTrabajoId) {
+      unmarkOrderReminderArchivedLocally(item.ordenTrabajoId, item.categoriaMantenimiento);
+      setArchiveRevision((r) => r + 1);
       const targetWo = workOrders.find((w) => w.id === item.ordenTrabajoId);
-      if (targetWo) {
-        const updatedWo = registrarUltimoAviso(targetWo);
-        if (onUpdateWorkOrder) {
-          onUpdateWorkOrder(updatedWo);
-        }
+      if (targetWo && onUpdateWorkOrder) {
+        onUpdateWorkOrder(limpiarUltimoAviso(targetWo));
       }
+    } else {
+      const storageKey = getReminderStorageKey(item);
+      setOrderlessNotified((prev) => {
+        const next = { ...prev };
+        delete next[storageKey];
+        try {
+          localStorage.setItem(ORDERLESS_NOTIFIED_KEY, JSON.stringify(next));
+        } catch (err) {
+          console.warn('Could not update orderless reminder notice:', err);
+        }
+        return next;
+      });
     }
+
+    setLastArchivedNotice(
+      `Recordatorio de ${item.clientNombre} reactivado en la lista de pendientes.`
+    );
+    setTimeout(() => {
+      setLastArchivedNotice((current) =>
+        current && current.includes(item.clientNombre) ? null : current
+      );
+    }, 4500);
   };
 
   return (
@@ -303,8 +416,13 @@ export function WhatsAppReminderModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-slate-800/40 border border-slate-800 p-4 rounded-xl flex items-center justify-between">
               <div>
-                <span className="text-xs text-slate-400 font-medium block">Total Monitoreados</span>
+                <span className="text-xs text-slate-400 font-medium block">Pendientes por Avisar</span>
                 <span className="text-2xl font-bold text-white mt-1 block">{stats.total}</span>
+                {stats.archived > 0 && (
+                  <span className="text-[10px] text-sky-400/90">
+                    +{stats.archived} ya enviados / guardados
+                  </span>
+                )}
               </div>
               <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center font-bold">
                 <Car className="w-5 h-5" />
@@ -335,8 +453,8 @@ export function WhatsAppReminderModal({
           </div>
 
           {/* Controls Bar: Search & Filters */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
-            <div className="relative flex-1">
+          <div className="flex flex-col gap-3 bg-slate-800/40 p-3.5 rounded-xl border border-slate-800">
+            <div className="relative w-full">
               <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -347,89 +465,120 @@ export function WhatsAppReminderModal({
               />
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto">
-              <button
-                onClick={() => setFilterType('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  filterType === 'all'
-                    ? 'bg-amber-500 text-slate-950 font-bold'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Todos ({stats.total})
-              </button>
-              <button
-                onClick={() => setFilterType('overdue')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  filterType === 'overdue'
-                    ? 'bg-red-500 text-white font-bold'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Vencidos ({stats.overdue})
-              </button>
-              <button
-                onClick={() => setFilterType('due_soon')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  filterType === 'due_soon'
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                Próximos ({stats.dueSoon})
-              </button>
-
-              <div className="h-4 w-px bg-slate-700 mx-1 hidden sm:block" />
-
-              {/* Time Window Dropdown */}
-              <div className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>Vencimiento:</span>
-                <select
-                  value={timeWindowFilter}
-                  onChange={(e) => setTimeWindowFilter(e.target.value as any)}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white text-xs font-semibold focus:outline-hidden focus:border-amber-400"
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => {
+                    setViewTab('pending');
+                    setFilterType('all');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    viewTab === 'pending' && filterType === 'all'
+                      ? 'bg-amber-500 text-slate-950 font-bold'
+                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                  }`}
                 >
-                  <option value="all">Todos los plazos</option>
-                  <option value="overdue">Solo Vencidos (tiempo cumplido)</option>
-                  <option value="30days">Vencen este mes (próximos 30 días)</option>
-                  <option value="60days">Vencen en 60 días</option>
-                </select>
+                  Pendientes ({stats.total})
+                </button>
+                <button
+                  onClick={() => {
+                    setViewTab('pending');
+                    setFilterType('overdue');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    viewTab === 'pending' && filterType === 'overdue'
+                      ? 'bg-red-500 text-white font-bold'
+                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Vencidos ({stats.overdue})
+                </button>
+                <button
+                  onClick={() => {
+                    setViewTab('pending');
+                    setFilterType('due_soon');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    viewTab === 'pending' && filterType === 'due_soon'
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold'
+                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Próximos ({stats.dueSoon})
+                </button>
+                <button
+                  onClick={() => setViewTab('archived')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                    viewTab === 'archived'
+                      ? 'bg-sky-500/25 text-sky-200 border border-sky-400/50 font-bold'
+                      : 'bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60'
+                  }`}
+                  title="Clientes a los que ya se les envió WhatsApp; se reactivan automáticamente al cargar un nuevo mantenimiento"
+                >
+                  <Archive className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Enviados / Guardados ({stats.archived})</span>
+                </button>
               </div>
 
-              {/* Service Category Dropdown */}
-              <div className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap">
-                <span>Tipo Service:</span>
-                <select
-                  value={selectedServiceFilter}
-                  onChange={(e) => setSelectedServiceFilter(e.target.value as any)}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-amber-300 text-xs font-bold focus:outline-hidden focus:border-amber-400"
-                >
-                  <option value="all">Todos los servicios</option>
-                  <option value="motor_5k">Motor: 5.000 km (6 meses)</option>
-                  <option value="motor_10k">Motor: 10.000 km (12 meses)</option>
-                  <option value="caja">Caja de Cambios (24 meses)</option>
-                  <option value="distribucion">Distribución (36 meses)</option>
-                </select>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Time Window Dropdown */}
+                <div className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap">
+                  <Clock className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Vencimiento:</span>
+                  <select
+                    value={timeWindowFilter}
+                    onChange={(e) => setTimeWindowFilter(e.target.value as any)}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white text-xs font-semibold focus:outline-hidden focus:border-amber-400"
+                  >
+                    <option value="all">Todos los plazos</option>
+                    <option value="overdue">Solo Vencidos (tiempo cumplido)</option>
+                    <option value="30days">Vencen este mes (próximos 30 días)</option>
+                    <option value="60days">Vencen en 60 días</option>
+                  </select>
+                </div>
+
+                {/* Service Category Dropdown */}
+                <div className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap">
+                  <span>Tipo Service:</span>
+                  <select
+                    value={selectedServiceFilter}
+                    onChange={(e) => setSelectedServiceFilter(e.target.value as any)}
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-amber-300 text-xs font-bold focus:outline-hidden focus:border-amber-400"
+                  >
+                    <option value="all">Todos los servicios</option>
+                    <option value="motor_5k">Motor: 5.000 km (6 meses)</option>
+                    <option value="motor_10k">Motor: 10.000 km (12 meses)</option>
+                    <option value="caja">Caja de Cambios (24 meses)</option>
+                    <option value="distribucion">Distribución (36 meses)</option>
+                  </select>
+                </div>
               </div>
-
-              <div className="h-4 w-px bg-slate-700 mx-1 hidden sm:block" />
-
-              {/* Toggle to hide recently notified to prevent duplicates */}
-              <button
-                onClick={() => setHideRecentlyNotified(!hideRecentlyNotified)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
-                  hideRecentlyNotified
-                    ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-                title="Ocultar vehículos notificados en los últimos 7 días para evitar avisos duplicados"
-              >
-                <BellOff className="w-3.5 h-3.5" />
-                <span>Ocultar ya avisados</span>
-              </button>
             </div>
           </div>
+
+          {lastArchivedNotice && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{lastArchivedNotice}</span>
+              </div>
+              <button
+                onClick={() => setLastArchivedNotice(null)}
+                className="text-emerald-300 hover:text-white p-1"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {viewTab === 'archived' && (
+            <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-200 text-xs flex items-center gap-2">
+              <Archive className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>
+                Estos recordatorios ya fueron enviados y quedan guardados fuera de la lista pendiente. Se volverán a activar automáticamente cuando registres un nuevo mantenimiento para el vehículo.
+              </span>
+            </div>
+          )}
 
           {/* List of Maintenance Reminders */}
           <div className="space-y-3">
@@ -437,24 +586,29 @@ export function WhatsAppReminderModal({
               <div className="p-8 text-center bg-slate-800/20 rounded-2xl border border-dashed border-slate-800 space-y-2">
                 <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto opacity-80" />
                 <p className="text-sm font-semibold text-slate-300">
-                  No se encontraron vehículos pendientes en este filtro
+                  {viewTab === 'archived'
+                    ? 'Aún no hay recordatorios enviados o guardados'
+                    : 'No se encontraron vehículos pendientes en este filtro'}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Todos los mantenimientos registrados están al día en sus plazos por meses.
+                  {viewTab === 'archived'
+                    ? 'Cuando envíes un WhatsApp desde Pendientes, el vehículo aparecerá aquí hasta su próximo servicio.'
+                    : 'Todos los mantenimientos pendientes en este filtro ya fueron avisados o están al día.'}
                 </p>
               </div>
             ) : (
               filteredReminders.map((item) => {
                 const key = `${item.clientId}_${item.vehiculo.patente}_${item.categoriaMantenimiento}`;
-                const isSentSession = sentLog.has(key);
-                const hasUltimoAviso = Boolean(item.ultimoAviso);
-                const isRecentlyNotified = item.notificadoRecientemente;
+                const notifiedDate = getItemNotifiedDate(item);
+                const isArchivedItem = isItemNotified(item);
 
                 return (
                   <div
                     key={key}
                     className={`p-4 rounded-xl border transition flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                      item.estadoRecordatorio === 'overdue'
+                      isArchivedItem
+                        ? 'bg-slate-800/35 border-sky-500/25 hover:border-sky-500/40'
+                        : item.estadoRecordatorio === 'overdue'
                         ? 'bg-red-950/20 border-red-500/30 hover:border-red-500/50'
                         : item.estadoRecordatorio === 'due_soon'
                         ? 'bg-amber-950/20 border-amber-500/30 hover:border-amber-500/50'
@@ -507,25 +661,15 @@ export function WhatsAppReminderModal({
                         </span>
 
                         {/* Last Notice Indicator */}
-                        {hasUltimoAviso && (
+                        {isArchivedItem && notifiedDate && (
                           <span
-                            className={`text-xs px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1 border ${
-                              isRecentlyNotified
-                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                                : 'bg-slate-800 text-slate-400 border-slate-700'
-                            }`}
-                            title={`Último aviso enviado el ${formatDateSpanish(item.ultimoAviso!)}`}
+                            className="text-xs px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1 border bg-sky-500/15 text-sky-300 border-sky-500/30"
+                            title={`Último aviso enviado el ${formatDateSpanish(notifiedDate)}`}
                           >
                             <History className="w-3 h-3 text-sky-400" />
-                            {item.diasDesdeUltimoAviso === 0
-                              ? 'Aviso enviado hoy'
-                              : `Avisado hace ${item.diasDesdeUltimoAviso} d`}
-                          </span>
-                        )}
-
-                        {isSentSession && !hasUltimoAviso && (
-                          <span className="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" /> Enviado ahora
+                            {item.diasDesdeUltimoAviso === 0 || !item.ordenTrabajoId
+                              ? `Avisado el ${formatDateSpanish(notifiedDate)}`
+                              : `Avisado hace ${item.diasDesdeUltimoAviso} d (${formatDateSpanish(notifiedDate)})`}
                           </span>
                         )}
                       </div>
@@ -623,7 +767,7 @@ export function WhatsAppReminderModal({
                     </div>
 
                     {/* Right Action Buttons */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center flex-wrap gap-2 shrink-0">
                       <button
                         onClick={() => handleOpenPreview(item)}
                         className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer hover:border-slate-600 border border-slate-700/50"
@@ -632,20 +776,38 @@ export function WhatsAppReminderModal({
                         <Edit3 className="w-3.5 h-3.5 text-amber-400" /> Previsualizar / Editar
                       </button>
 
+                      {isArchivedItem ? (
+                        <button
+                          onClick={() => handleReactivateReminder(item)}
+                          className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+                          title="Devolver este vehículo a la lista de recordatorios pendientes"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Reactivar
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleMarkAsSentOnly(item)}
+                          className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-300 border border-slate-700/70 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+                          title="Si ya le avisaste por WhatsApp anteriormente, guárdalo en Enviados sin volver a enviar mensaje"
+                        >
+                          <Check className="w-3.5 h-3.5 text-emerald-400" /> Ya enviado
+                        </button>
+                      )}
+
                       <button
                         onClick={() => handleSendWhatsApp(item)}
                         disabled={!item.clientTelefono}
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md cursor-pointer ${
                           !item.clientTelefono
                             ? 'bg-slate-800 text-slate-600 cursor-not-allowed'
-                            : isRecentlyNotified || isSentSession
+                            : isArchivedItem
                             ? 'bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30'
                             : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 active:scale-95'
                         }`}
-                        title={isRecentlyNotified ? `Ya se notificó hace ${item.diasDesdeUltimoAviso} días. Clic para reenviar si es necesario.` : undefined}
+                        title={isArchivedItem ? 'Ya se notificó este ciclo. Clic para reenviar si es necesario.' : 'Enviar WhatsApp y guardar hasta el próximo mantenimiento'}
                       >
                         <Send className="w-3.5 h-3.5" />
-                        {isRecentlyNotified || isSentSession ? 'Reenviar WhatsApp' : 'Enviar WhatsApp'}
+                        {isArchivedItem ? 'Reenviar WhatsApp' : 'Enviar WhatsApp'}
                       </button>
                     </div>
                   </div>
@@ -657,7 +819,9 @@ export function WhatsAppReminderModal({
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-slate-800 bg-slate-900/90 flex items-center justify-between text-xs text-slate-400">
-          <span>Mostrando {filteredReminders.length} recordatorios detectados</span>
+          <span>
+            Mostrando {filteredReminders.length} {viewTab === 'archived' ? 'recordatorios enviados / guardados' : 'recordatorios pendientes'}
+          </span>
           <button
             onClick={onClose}
             className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl transition cursor-pointer"
