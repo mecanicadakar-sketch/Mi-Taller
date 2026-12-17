@@ -49,7 +49,12 @@ import { deduplicateClients, deduplicateWorkOrders } from './services/googleDriv
 import { calculateReminders } from './services/whatsappReminderService';
 import { isDemoMechanicName } from './utils/orderShareUtils';
 import { getEffectivePlanInfo, countUniqueVehicles } from './utils/planUtils';
-import { pushBrowserHistoryStep, consumeTopBackHandler, useBackButtonModal } from './utils/backNavigation';
+import {
+  pushBrowserHistoryStep,
+  ensureExitGuardHistoryStep,
+  consumeTopBackHandler,
+  useBackButtonModal,
+} from './utils/backNavigation';
 
 import {
   INITIAL_CLIENTS,
@@ -221,8 +226,14 @@ export default function App() {
   useBackButtonModal(showImportModal, () => setShowImportModal(false), 'import-chat-modal');
   useBackButtonModal(showAuthModal, () => setShowAuthModal(false), 'auth-modal');
 
+  const [showExitPrompt, setShowExitPrompt] = useState(false);
+  const lastBackExitAttemptRef = useRef<number>(0);
+  const exitPromptTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     if (isClientPortalMode) return;
+    ensureExitGuardHistoryStep();
+
     const handlePopState = () => {
       if (consumeTopBackHandler()) {
         return;
@@ -233,15 +244,52 @@ export default function App() {
         tabHistoryRef.current = nextStack;
         const prevTab = nextStack[nextStack.length - 1] || 'dashboard';
         setActiveTab(prevTab);
+        if (prevTab === 'dashboard') {
+          ensureExitGuardHistoryStep();
+        }
         return;
       }
       if (activeTabRef.current !== 'dashboard') {
         tabHistoryRef.current = ['dashboard'];
         setActiveTab('dashboard');
+        ensureExitGuardHistoryStep();
+        return;
+      }
+
+      // Already on main screen with no open modals: require double Back tap within 2.5s to exit
+      const now = Date.now();
+      if (now - lastBackExitAttemptRef.current < 2500) {
+        lastBackExitAttemptRef.current = 0;
+        if (exitPromptTimeoutRef.current) {
+          clearTimeout(exitPromptTimeoutRef.current);
+          exitPromptTimeoutRef.current = null;
+        }
+        setShowExitPrompt(false);
+        window.history.back();
+        return;
+      }
+
+      lastBackExitAttemptRef.current = now;
+      setShowExitPrompt(true);
+      if (exitPromptTimeoutRef.current) {
+        clearTimeout(exitPromptTimeoutRef.current);
+      }
+      exitPromptTimeoutRef.current = setTimeout(() => {
+        setShowExitPrompt(false);
+        exitPromptTimeoutRef.current = null;
+      }, 2500);
+
+      ensureExitGuardHistoryStep();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (exitPromptTimeoutRef.current) {
+        clearTimeout(exitPromptTimeoutRef.current);
+        exitPromptTimeoutRef.current = null;
       }
     };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
   }, [isClientPortalMode]);
 
   // Firebase Auth & Firestore Subscription Listener
@@ -1694,6 +1742,16 @@ export default function App() {
         onNavigateTab={navigateToTab}
         onOpenAuth={() => handleOpenAuth('login')}
       />
+
+      {showExitPrompt && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full bg-slate-900/95 text-white text-xs sm:text-sm font-semibold shadow-2xl border border-amber-500/50 backdrop-blur-md whitespace-nowrap"
+        >
+          Presiona Atrás otra vez para salir de la app
+        </div>
+      )}
     </div>
   );
 }
