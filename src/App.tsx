@@ -139,12 +139,24 @@ export default function App() {
     showSuccess('Enlace Copiado', 'El link del Portal de Clientes fue copiado al portapapeles.');
   };
 
+  const [remindersRefreshTick, setRemindersRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const refreshReminders = () => setRemindersRefreshTick((t) => t + 1);
+    window.addEventListener('mitaller-reminders-updated', refreshReminders);
+    window.addEventListener('storage', refreshReminders);
+    return () => {
+      window.removeEventListener('mitaller-reminders-updated', refreshReminders);
+      window.removeEventListener('storage', refreshReminders);
+    };
+  }, []);
+
   const remindersCount = useMemo(() => {
     const list = calculateReminders(workOrders, clients);
     return list.filter(
       (r) => !r.yaNotificado && (r.estadoRecordatorio === 'overdue' || r.estadoRecordatorio === 'due_soon')
     ).length;
-  }, [workOrders, clients]);
+  }, [workOrders, clients, remindersRefreshTick]);
 
   const planInfo = useMemo(
     () => getEffectivePlanInfo(workshop, currentUser?.email),
@@ -1186,7 +1198,6 @@ export default function App() {
             setShowSubscriptionModal(true);
           }}
           onOpenAdminPanel={() => setShowAdminPanelModal(true)}
-          onOpenDeleteData={currentUser ? () => setShowDeleteDataModal(true) : undefined}
           onOpenGuideAssistant={() => setShowGuideModal(true)}
           onCopyClientPortalLink={handleCopyClientPortalLink}
           onOpenClientPortal={() => setIsClientPortalMode(true)}
