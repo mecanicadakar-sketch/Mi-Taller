@@ -146,20 +146,152 @@ export function Header({
     matchingBudgets.length;
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
-      {/* Mobile Menu Toggle Button */}
-      {onOpenMobileMenu && (
-        <button
-          onClick={onOpenMobileMenu}
-          className="md:hidden p-2 text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 shrink-0"
-          title="Abrir Menú de Opciones"
-        >
-          <Menu className="w-5 h-5 text-slate-800" />
-        </button>
-      )}
+    <header className="bg-white border-b border-slate-200 px-2.5 py-2 md:py-0 md:h-16 md:px-6 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-3 sticky top-0 z-30 w-full max-w-full">
+      {/* Row 1 on Mobile (Menu + Action Buttons) / Right Side on Desktop */}
+      <div className="flex items-center justify-between gap-1.5 w-full md:w-auto md:order-2 min-w-0">
+        {onOpenMobileMenu ? (
+          <button
+            onClick={onOpenMobileMenu}
+            className="md:hidden p-1.5 text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 shrink-0"
+            title="Abrir Menú de Opciones"
+          >
+            <Menu className="w-5 h-5 text-slate-800" />
+          </button>
+        ) : (
+          <div className="md:hidden" />
+        )}
 
-      {/* Search Input Container */}
-      <div ref={searchContainerRef} className="relative flex-1 max-w-md">
+        {/* Header Action Controls */}
+        <div className="flex items-center justify-end flex-wrap md:flex-nowrap gap-1 sm:gap-1.5 md:gap-2 min-w-0 flex-1 md:flex-initial">
+          {/* Syncing Indicator Badge */}
+          {isSyncing && (
+            <div
+              className="inline-flex items-center gap-1 px-1.5 md:px-2.5 py-1 bg-blue-50/90 border border-blue-300 text-blue-900 font-bold text-[11px] md:text-xs rounded-xl shadow-2xs shrink-0 animate-pulse"
+              title="Sincronizando datos con Firebase..."
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />
+              <span className="hidden md:inline">Sincronizando...</span>
+            </div>
+          )}
+
+          {/* Guide Assistant Button */}
+          {onOpenGuideAssistant && (
+            <button
+              onClick={onOpenGuideAssistant}
+              className="inline-flex items-center gap-1 px-2 md:px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 font-bold text-xs rounded-xl border border-amber-500/40 transition-colors shadow-xs shrink-0"
+              title="Guía de uso de la aplicación"
+            >
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span className="hidden md:inline">Guía Asistente</span>
+              <span className="md:hidden font-extrabold text-[11px] text-amber-800">Guía</span>
+            </button>
+          )}
+
+          {/* Subscription Button (Visible on Mobile & Desktop) */}
+          <button
+            onClick={onOpenSubscriptionModal}
+            className="inline-flex items-center gap-1 px-2 md:px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 font-bold text-xs rounded-xl border border-amber-500/40 transition-colors shadow-xs shrink-0"
+            title="Suscripción & Plan"
+          >
+            <CreditCard className="w-3.5 h-3.5 md:w-4 md:h-4 text-amber-600 shrink-0" />
+            <span className="hidden md:inline">Suscripción</span>
+            <span className="md:hidden font-extrabold text-[11px] text-amber-700">Plan</span>
+          </button>
+
+          {/* Workshop Profile / Multi-Tenant Auth Header Controls */}
+          {currentUser ? (
+            /* Logged In Workshop Badge */
+            <div className="hidden md:flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1.5 rounded-xl">
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.('settings')}
+                className="flex items-center gap-2 text-left hover:opacity-90 transition-opacity cursor-pointer"
+                title="Configurar Taller y Logo"
+              >
+                {workshop?.logoUrl ? (
+                  <img
+                    src={workshop.logoUrl}
+                    alt="Logo Taller"
+                    className="w-7 h-7 object-contain rounded-lg border border-slate-700 bg-slate-950 p-0.5 shrink-0"
+                  />
+                ) : (
+                  <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-black text-xs shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                )}
+                <div className="hidden lg:block text-left pr-1">
+                  <p className="text-xs font-bold text-white leading-tight truncate max-w-[110px]">
+                    {workshop?.nombreTaller || 'Mi Taller'}
+                  </p>
+                  <p className="text-[10px] text-amber-400 font-medium truncate max-w-[110px]">
+                    Configurar Taller
+                  </p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.('settings')}
+                className="p-1 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Ajustes del Taller"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                title="Cerrar Sesión"
+                className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors ml-0.5 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            /* Single unified Access / Register button */
+            <div className="hidden md:flex items-center">
+              <button
+                onClick={() => onOpenAuth('login')}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Acceder / Registrarse</span>
+              </button>
+            </div>
+          )}
+
+          {onCopyClientPortalLink && (
+            <button
+              onClick={onCopyClientPortalLink}
+              className="inline-flex items-center gap-1 md:gap-1.5 px-2 md:px-3 py-1.5 md:py-2 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 text-xs font-bold rounded-xl border border-emerald-800 transition-colors shadow-xs shrink-0"
+              title="Copiar link para enviar a clientes por WhatsApp"
+            >
+              <Share2 className="w-3.5 h-3.5 md:w-4 md:h-4 text-emerald-400 shrink-0" />
+              <span className="hidden md:inline">Link Clientes</span>
+              <span className="md:hidden text-[11px]">Link</span>
+            </button>
+          )}
+
+          <button
+            onClick={onOpenClientLookup}
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold rounded-xl border border-slate-700 transition-colors shadow-xs shrink-0"
+            title="Consulta el estado de tu auto por patente"
+          >
+            <Car className="w-4 h-4 text-amber-400" />
+            <span>Patente</span>
+          </button>
+
+          <button
+            onClick={onNewWorkOrder}
+            className="inline-flex items-center gap-1 md:gap-2 px-2.5 md:px-4 py-1.5 md:py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs md:text-sm font-bold rounded-xl shadow-xs transition-all active:scale-95 shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5 md:w-4 md:h-4 stroke-[2.5] shrink-0" />
+            <span className="hidden md:inline">Nueva Órden</span>
+            <span className="md:hidden font-extrabold text-[11px]">+OT</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Row 2 on Mobile (Below Buttons) / Left-Center on Desktop */}
+      <div ref={searchContainerRef} className="relative w-full md:order-1 md:flex-1 md:max-w-md min-w-0">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -171,7 +303,7 @@ export function Header({
               setShowDropdown(true);
             }}
             placeholder="Buscar patente, cliente, orden..."
-            className="w-full pl-9 pr-8 py-1.5 sm:py-2 bg-slate-100/80 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all"
+            className="w-full pl-9 pr-8 py-1.5 md:py-2 bg-slate-100/80 border border-slate-200 rounded-xl text-xs md:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all"
           />
           {searchTerm && (
             <button
@@ -372,134 +504,6 @@ export function Header({
             )}
           </div>
         )}
-      </div>
-
-      {/* Header Action Controls */}
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        {/* Syncing Indicator Badge */}
-        {isSyncing && (
-          <div
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50/90 border border-blue-300 text-blue-900 font-bold text-[11px] sm:text-xs rounded-xl shadow-2xs shrink-0 animate-pulse"
-            title="Sincronizando datos con Firebase..."
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />
-            <span className="hidden sm:inline">Sincronizando...</span>
-          </div>
-        )}
-
-        {/* Guide Assistant Button */}
-        {onOpenGuideAssistant && (
-          <button
-            onClick={onOpenGuideAssistant}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 font-bold text-xs rounded-xl border border-amber-500/40 transition-colors shadow-xs shrink-0"
-            title="Guía de uso de la aplicación"
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-            <span className="hidden sm:inline">Guía Asistente</span>
-            <span className="sm:hidden font-extrabold text-[11px] text-amber-800">Guía</span>
-          </button>
-        )}
-
-        {/* Subscription Button (Visible on Mobile & Desktop) */}
-        <button
-          onClick={onOpenSubscriptionModal}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 font-bold text-xs rounded-xl border border-amber-500/40 transition-colors shadow-xs shrink-0"
-          title="Suscripción & Plan"
-        >
-          <CreditCard className="w-4 h-4 text-amber-600 shrink-0" />
-          <span className="hidden sm:inline">Suscripción</span>
-          <span className="sm:hidden font-extrabold text-[11px] text-amber-700">Plan</span>
-        </button>
-
-        {/* Workshop Profile / Multi-Tenant Auth Header Controls */}
-        {currentUser ? (
-          /* Logged In Workshop Badge */
-          <div className="hidden sm:flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1.5 rounded-xl">
-            <button
-              type="button"
-              onClick={() => onNavigateTab?.('settings')}
-              className="flex items-center gap-2 text-left hover:opacity-90 transition-opacity cursor-pointer"
-              title="Configurar Taller y Logo"
-            >
-              {workshop?.logoUrl ? (
-                <img
-                  src={workshop.logoUrl}
-                  alt="Logo Taller"
-                  className="w-7 h-7 object-contain rounded-lg border border-slate-700 bg-slate-950 p-0.5 shrink-0"
-                />
-              ) : (
-                <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-black text-xs shrink-0">
-                  <Building2 className="w-4 h-4" />
-                </div>
-              )}
-              <div className="hidden lg:block text-left pr-1">
-                <p className="text-xs font-bold text-white leading-tight truncate max-w-[110px]">
-                  {workshop?.nombreTaller || 'Mi Taller'}
-                </p>
-                <p className="text-[10px] text-amber-400 font-medium truncate max-w-[110px]">
-                  Configurar Taller
-                </p>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab?.('settings')}
-              className="p-1 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-              title="Ajustes del Taller"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onSignOut}
-              title="Cerrar Sesión"
-              className="p-1 text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors ml-0.5 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          /* Single unified Access / Register button */
-          <div className="hidden sm:flex items-center">
-            <button
-              onClick={() => onOpenAuth('login')}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Acceder / Registrarse</span>
-            </button>
-          </div>
-        )}
-
-        {onCopyClientPortalLink && (
-          <button
-            onClick={onCopyClientPortalLink}
-            className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 text-xs font-bold rounded-xl border border-emerald-800 transition-colors shadow-xs shrink-0"
-            title="Copiar link para enviar a clientes por WhatsApp"
-          >
-            <Share2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="hidden xs:inline">Link Clientes</span>
-            <span className="xs:hidden text-[11px]">Link</span>
-          </button>
-        )}
-
-        <button
-          onClick={onOpenClientLookup}
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold rounded-xl border border-slate-700 transition-colors shadow-xs"
-          title="Consulta el estado de tu auto por patente"
-        >
-          <Car className="w-4 h-4 text-amber-400" />
-          <span>Patente</span>
-        </button>
-
-        <button
-          onClick={onNewWorkOrder}
-          className="inline-flex items-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all active:scale-95 shrink-0"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span className="hidden xs:inline">Nueva Órden</span>
-          <span className="xs:hidden font-extrabold">+OT</span>
-        </button>
       </div>
     </header>
   );
