@@ -141,7 +141,9 @@ export default function App() {
 
   const remindersCount = useMemo(() => {
     const list = calculateReminders(workOrders, clients);
-    return list.filter((r) => r.estadoRecordatorio === 'overdue' || r.estadoRecordatorio === 'due_soon').length;
+    return list.filter(
+      (r) => !r.yaNotificado && (r.estadoRecordatorio === 'overdue' || r.estadoRecordatorio === 'due_soon')
+    ).length;
   }, [workOrders, clients]);
 
   const planInfo = useMemo(
@@ -1160,7 +1162,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans antialiased text-slate-900 flex-col md:flex-row">
+    <div className="flex h-screen w-full max-w-full bg-slate-50 overflow-hidden font-sans antialiased text-slate-900 flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <div className="hidden md:flex">
         <Sidebar
@@ -1192,7 +1194,7 @@ export default function App() {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto pb-16 md:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 w-full overflow-y-auto overflow-x-hidden pb-20 md:pb-0">
         {/* Firestore Daily Quota Warning Banner */}
         {firestoreQuotaReached && !quotaBannerDismissed && (
           <div className="bg-rose-950 text-rose-50 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-rose-800 z-30">
@@ -1225,7 +1227,7 @@ export default function App() {
 
         {/* Guest Mode Cloud Banner */}
         {!currentUser && (
-          <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white px-4 py-2 text-xs flex items-center justify-between shadow-xs z-30">
+          <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white px-3 sm:px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 shadow-xs z-30">
             <div className="flex items-center gap-2">
               <span className="p-1 bg-blue-500/20 rounded-md text-amber-400">
                 <Building2 className="w-3.5 h-3.5" />
@@ -1439,27 +1441,27 @@ export default function App() {
       )}
 
       {/* Mobile Bottom Navigation Bar */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40 px-1.5 py-1.5 flex items-center justify-around text-slate-400 text-[10px] font-medium">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40 px-1 py-1.5 flex items-center justify-between text-slate-400 text-[10px] font-medium w-full max-w-full">
         <button
           onClick={() => navigateToTab('dashboard')}
-          className={`flex flex-col items-center gap-0.5 p-1 rounded-lg ${
+          className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-lg ${
             activeTab === 'dashboard' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
         >
           <LayoutDashboard className="w-5 h-5" />
-          <span>Inicio</span>
+          <span className="truncate max-w-full">Inicio</span>
         </button>
 
         <button
           onClick={() => navigateToTab('orders')}
-          className={`flex flex-col items-center gap-0.5 p-1 rounded-lg relative ${
+          className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-lg relative ${
             activeTab === 'orders' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
         >
           <ClipboardList className="w-5 h-5" />
-          <span>Órdenes</span>
+          <span className="truncate max-w-full">Órdenes</span>
           {totalWorkOrdersCount > 0 && (
-            <span className="absolute -top-1 right-1 bg-amber-500 text-slate-950 font-bold px-1 rounded-full text-[9px]">
+            <span className="absolute top-0 right-1.5 bg-amber-500 text-slate-950 font-bold px-1 rounded-full text-[9px] leading-tight">
               {totalWorkOrdersCount}
             </span>
           )}
@@ -1467,24 +1469,24 @@ export default function App() {
 
         <button
           onClick={() => navigateToTab('clients')}
-          className={`flex flex-col items-center gap-0.5 p-1 rounded-lg ${
+          className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-lg ${
             activeTab === 'clients' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
         >
           <Users className="w-5 h-5" />
-          <span>Clientes</span>
+          <span className="truncate max-w-full">Clientes</span>
         </button>
 
         <button
           onClick={() => navigateToTab('inventory')}
-          className={`flex flex-col items-center gap-0.5 p-1 rounded-lg relative ${
+          className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-lg relative ${
             activeTab === 'inventory' ? 'text-amber-400 font-bold' : 'hover:text-white'
           }`}
         >
           <Package className="w-5 h-5" />
-          <span>Stock</span>
+          <span className="truncate max-w-full">Stock</span>
           {lowStockCount > 0 && (
-            <span className="absolute -top-1 right-1 bg-red-500 text-white font-bold px-1 rounded-full text-[9px]">
+            <span className="absolute top-0 right-1.5 bg-red-500 text-white font-bold px-1 rounded-full text-[9px] leading-tight">
               !
             </span>
           )}
@@ -1493,16 +1495,16 @@ export default function App() {
         {/* Subscription Plan Button for Mobile */}
         <button
           onClick={() => setShowSubscriptionModal(true)}
-          className="flex flex-col items-center gap-0.5 p-1 rounded-lg text-amber-400 font-extrabold hover:text-amber-300"
+          className="flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-lg text-amber-400 font-extrabold hover:text-amber-300"
         >
           <CreditCard className="w-5 h-5 text-amber-400" />
-          <span>Plan</span>
+          <span className="truncate max-w-full">Plan</span>
         </button>
 
         {/* Mobile Full Menu Drawer Trigger */}
         <button
           onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center gap-0.5 p-1 rounded-lg text-slate-300 hover:text-white font-bold"
+          className="flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-lg text-slate-300 hover:text-white font-bold"
         >
           <Menu className="w-5 h-5 text-slate-300" />
           <span>Menú</span>
