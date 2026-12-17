@@ -560,7 +560,44 @@ export function ClientPortalView({
                                   <Package className="w-3.5 h-3.5 text-amber-400" />
                                   <span>Repuestos e Insumos Utilizados ({financials.repuestos.length}):</span>
                                 </p>
-                                <div className="bg-slate-950/70 rounded-2xl border border-slate-800/80 overflow-hidden text-xs">
+
+                                {/* Mobile Card Layout (fits cleanly inside mobile viewport) */}
+                                <div className="sm:hidden space-y-2">
+                                  {financials.repuestos.map((r, rIdx) => (
+                                    <div
+                                      key={rIdx}
+                                      className="bg-slate-950/80 rounded-2xl border border-slate-800/80 p-3 space-y-1.5 text-xs"
+                                    >
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="flex items-start gap-1.5 min-w-0">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 mt-1.5" />
+                                          <span className="text-slate-200 font-semibold leading-snug break-words">
+                                            {r.nombre}
+                                          </span>
+                                        </div>
+                                        <span className="font-bold text-white whitespace-nowrap shrink-0">
+                                          ${r.subtotal.toLocaleString('es-AR')}
+                                        </span>
+                                      </div>
+                                      {r.servicioDescripcion && r.servicioDescripcion !== 'Repuestos e Insumos' && (
+                                        <p className="text-[10px] text-slate-400 pl-3 leading-snug">
+                                          Para: {r.servicioDescripcion}
+                                        </p>
+                                      )}
+                                      <div className="flex items-center justify-between gap-2 pl-3 pt-1 border-t border-slate-800/70 text-[11px] text-slate-400">
+                                        <span>
+                                          Cant: <strong className="text-amber-400">{r.cantidad}</strong>
+                                        </span>
+                                        <span>
+                                          P. Unitario: <strong className="text-slate-200">${r.precioUnitario.toLocaleString('es-AR')}</strong>
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {/* Desktop / Tablet Table Layout */}
+                                <div className="hidden sm:block bg-slate-950/70 rounded-2xl border border-slate-800/80 overflow-x-auto text-xs">
                                   <table className="w-full text-left">
                                     <thead className="bg-slate-800/50 text-slate-400 font-bold border-b border-slate-800">
                                       <tr>
@@ -584,13 +621,13 @@ export function ClientPortalView({
                                               </span>
                                             )}
                                           </td>
-                                          <td className="py-2.5 px-3 text-center font-bold text-amber-400">
+                                          <td className="py-2.5 px-3 text-center font-bold text-amber-400 whitespace-nowrap">
                                             {r.cantidad}
                                           </td>
-                                          <td className="py-2.5 px-3 text-right text-slate-400">
+                                          <td className="py-2.5 px-3 text-right text-slate-400 whitespace-nowrap">
                                             ${r.precioUnitario.toLocaleString('es-AR')}
                                           </td>
-                                          <td className="py-2.5 px-3 text-right font-bold text-white">
+                                          <td className="py-2.5 px-3 text-right font-bold text-white whitespace-nowrap">
                                             ${r.subtotal.toLocaleString('es-AR')}
                                           </td>
                                         </tr>

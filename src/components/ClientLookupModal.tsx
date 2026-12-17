@@ -215,7 +215,7 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
         </div>
 
         {/* Body Container */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50">
+        <div className="p-3.5 sm:p-6 overflow-y-auto overflow-x-hidden space-y-5 sm:space-y-6 flex-1 bg-slate-50">
           {/* Search Bar Input */}
           <form onSubmit={handleSearch} className="bg-amber-50/70 p-4 rounded-xl border-2 border-amber-300 shadow-sm space-y-2.5">
             <label htmlFor="modal-patente-input" className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
@@ -284,20 +284,20 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                 <div className="space-y-5">
                   {/* Vehicle Header Card */}
                   {vehicleInfo && (
-                    <div className="bg-slate-900 text-white rounded-xl p-4 sm:p-5 flex items-center justify-between shadow-md">
-                      <div>
+                    <div className="bg-slate-900 text-white rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+                      <div className="min-w-0">
                         <span className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">
                           Vehículo Consultado
                         </span>
-                        <h3 className="text-xl font-black text-white flex items-center gap-2">
+                        <h3 className="text-lg sm:text-xl font-black text-white flex items-center gap-2 break-words">
                           {vehicleInfo.marca} {vehicleInfo.modelo} ({vehicleInfo.anio})
                         </h3>
-                        <p className="text-xs text-slate-300 mt-1 flex items-center gap-3">
+                        <p className="text-xs text-slate-300 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>Km: <strong>{vehicleInfo.kilometraje.toLocaleString()} km</strong></span>
                           <span>Combustible: <strong>{vehicleInfo.nivelCombustible}</strong></span>
                         </p>
                       </div>
-                      <div className="bg-white text-slate-900 font-mono font-black text-lg px-3 py-1.5 rounded-lg border-2 border-amber-400 tracking-wider shadow-inner">
+                      <div className="bg-white text-slate-900 font-mono font-black text-base sm:text-lg px-3 py-1.5 rounded-lg border-2 border-amber-400 tracking-wider shadow-inner shrink-0">
                         {vehicleInfo.patente}
                       </div>
                     </div>
@@ -493,12 +493,12 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                                 <Wrench className="w-3.5 h-3.5 text-blue-600" />
                                 <span>Tareas Realizadas / Mano de Obra</span>
                               </span>
-                              <div className="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden text-xs">
+                              <div className="bg-slate-50 rounded-lg border border-slate-200 overflow-x-auto text-xs">
                                 <table className="w-full text-left">
                                   <thead className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
                                     <tr>
                                       <th className="py-2 px-3">Descripción del Trabajo</th>
-                                      <th className="py-2 px-3 text-right">Mano de Obra</th>
+                                      <th className="py-2 px-3 text-right whitespace-nowrap">Mano de Obra</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-200">
@@ -507,7 +507,7 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                                         <td className="py-2 px-3 font-medium text-slate-800">
                                           {s.descripcion}
                                         </td>
-                                        <td className="py-2 px-3 text-right font-semibold text-slate-900">
+                                        <td className="py-2 px-3 text-right font-semibold text-slate-900 whitespace-nowrap">
                                           {s.costoManoObra > 0
                                             ? `$${s.costoManoObra.toLocaleString('es-AR')}`
                                             : <span className="text-slate-600 font-normal">Incluido</span>}
@@ -527,7 +527,44 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                                 <Package className="w-3.5 h-3.5 text-amber-600" />
                                 <span>Repuestos e Insumos Utilizados ({financials.repuestos.length})</span>
                               </span>
-                              <div className="bg-amber-50/40 rounded-lg border border-amber-200/80 overflow-hidden text-xs">
+
+                              {/* Mobile Card Layout (fits cleanly inside mobile viewport) */}
+                              <div className="sm:hidden space-y-2">
+                                {financials.repuestos.map((r, rIdx) => (
+                                  <div
+                                    key={rIdx}
+                                    className="bg-amber-50/50 rounded-xl border border-amber-200/80 p-3 space-y-1.5 text-xs"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex items-start gap-1.5 min-w-0">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+                                        <span className="font-bold text-slate-900 leading-snug break-words">
+                                          {r.nombre}
+                                        </span>
+                                      </div>
+                                      <span className="font-black text-slate-900 whitespace-nowrap shrink-0">
+                                        ${r.subtotal.toLocaleString('es-AR')}
+                                      </span>
+                                    </div>
+                                    {r.servicioDescripcion && r.servicioDescripcion !== 'Repuestos e Insumos' && (
+                                      <p className="text-[10px] text-slate-600 pl-3 leading-snug">
+                                        Asociado a: {r.servicioDescripcion}
+                                      </p>
+                                    )}
+                                    <div className="flex items-center justify-between gap-2 pl-3 pt-1 border-t border-amber-200/60 text-[11px] text-slate-600">
+                                      <span>
+                                        Cant: <strong className="text-slate-900">{r.cantidad}</strong>
+                                      </span>
+                                      <span>
+                                        P. Unitario: <strong className="text-slate-800">${r.precioUnitario.toLocaleString('es-AR')}</strong>
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* Desktop / Tablet Table Layout */}
+                              <div className="hidden sm:block bg-amber-50/40 rounded-lg border border-amber-200/80 overflow-x-auto text-xs">
                                 <table className="w-full text-left">
                                   <thead className="bg-amber-100/70 text-amber-900 font-bold border-b border-amber-200">
                                     <tr>
@@ -551,13 +588,13 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                                             </span>
                                           )}
                                         </td>
-                                        <td className="py-2 px-3 text-center font-bold text-slate-700">
+                                        <td className="py-2 px-3 text-center font-bold text-slate-700 whitespace-nowrap">
                                           {r.cantidad}
                                         </td>
-                                        <td className="py-2 px-3 text-right text-slate-600">
+                                        <td className="py-2 px-3 text-right text-slate-600 whitespace-nowrap">
                                           ${r.precioUnitario.toLocaleString('es-AR')}
                                         </td>
-                                        <td className="py-2 px-3 text-right font-bold text-slate-900">
+                                        <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
                                           ${r.subtotal.toLocaleString('es-AR')}
                                         </td>
                                       </tr>
@@ -567,7 +604,7 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                               </div>
                             </div>
                           ) : (
-                            <div className="text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex items-center justify-between">
+                            <div className="text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex items-center justify-between gap-2 flex-wrap">
                               <span className="flex items-center gap-1.5">
                                 <Package className="w-3.5 h-3.5 text-slate-600" />
                                 <span>Repuestos e Insumos:</span>
