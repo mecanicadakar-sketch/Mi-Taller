@@ -37,10 +37,12 @@ export interface MaintenanceReminderItem {
   ultimoAviso?: string; // Fecha ISO o texto del último aviso enviado
   diasDesdeUltimoAviso?: number; // Días transcurridos desde el último aviso registrado
   notificadoRecientemente?: boolean; // True si ya fue notificado hace pocos días
+  yaNotificado?: boolean; // True si el ciclo actual de esta OT ya fue notificado y archivado
 }
 
 export interface CalculateRemindersOptions {
   soloSinAvisoReciente?: boolean; // Si es true, excluye órdenes que ya fueron notificadas recientemente
+  soloPendientes?: boolean; // Si es true, excluye órdenes ya notificadas en su ciclo actual
   minDiasEntreAvisos?: number; // Ventana de días para considerar un aviso reciente (por defecto 7 días)
 }
 
@@ -57,7 +59,7 @@ export function esAvisoDuplicado(
     ? woOrFecha
     : (woOrFecha.ultimoAviso || woOrFecha.ultimoAvisoWhatsApp);
 
-  if (!fechaStr) return false;
+  if (!fechaStr || !fechaStr.trim()) return false;
 
   const parsedIso = parseAndNormalizeDate(fechaStr);
   const avisoDate = new Date(parsedIso);
@@ -79,6 +81,63 @@ export function registrarUltimoAviso(wo: WorkOrder, fecha?: string): WorkOrder {
     ultimoAviso: timestamp,
     ultimoAvisoWhatsApp: timestamp,
   };
+}
+
+/**
+ * Clears 'ultimo aviso' fields from a WorkOrder (uses empty strings for Firestore compatibility)
+ * so a reminder can be manually reactivated if needed.
+ */
+export function limpiarUltimoAviso(wo: WorkOrder): WorkOrder {
+  return {
+    ...wo,
+    ultimoAviso: '',
+    ultimoAvisoWhatsApp: '',
+  };
+}
+
+const ARCHIVED_ORDER_REMINDERS_KEY = 'mitaller_archived_order_reminders';
+
+export function getOrderReminderArchiveKey(orderId: string, category: MaintenanceCategory): string {
+  return `${orderId}_${category}`;
+}
+
+export function getArchivedOrderRemindersMap(): Record<string, string> {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(ARCHIVED_ORDER_REMINDERS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function markOrderReminderArchivedLocally(
+  orderId: string,
+  category: MaintenanceCategory,
+  fecha?: string
+): void {
+  if (typeof localStorage === 'undefined' || !orderId) return;
+  try {
+    const map = getArchivedOrderRemindersMap();
+    map[getOrderReminderArchiveKey(orderId, category)] = fecha || new Date().toISOString();
+    localStorage.setItem(ARCHIVED_ORDER_REMINDERS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function unmarkOrderReminderArchivedLocally(
+  orderId: string,
+  category: MaintenanceCategory
+): void {
+  if (typeof localStorage === 'undefined' || !orderId) return;
+  try {
+    const map = getArchivedOrderRemindersMap();
+    delete map[getOrderReminderArchiveKey(orderId, category)];
+    localStorage.setItem(ARCHIVED_ORDER_REMINDERS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 /**
@@ -524,8 +583,20 @@ export function calculateReminders(
     return 0;
   };
 
-  // Sort work orders descending (newest first)
-  const sortedWorkOrders = [...workOrders].sort((a, b) => getOrderTimestamp(b) - getOrderTimestamp(a));
+  const getOrderCreationMs = (wo: WorkOrder): number => {
+    if (wo.id && wo.id.startsWith('wo_')) {
+      const parsed = Number(wo.id.replace('wo_', ''));
+      if (!isNaN(parsed) && parsed > 1000000000000) return parsed;
+    }
+    return 0;
+  };
+
+  // Sort work orders descending (newest first, breaking same-day ties by creation timestamp)
+  const sortedWorkOrders = [...workOrders].sort((a, b) => {
+    const diff = getOrderTimestamp(b) - getOrderTimestamp(a);
+    if (diff !== 0) return diff;
+    return getOrderCreationMs(b) - getOrderCreationMs(a);
+  });
 
   // Map to find highest km vehicle info across clients and work orders
   const normalizePatenteKey = (raw?: string): string => {
@@ -562,6 +633,8 @@ export function calculateReminders(
   const hoy = new Date();
   const todayZero = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()).getTime();
 
+  const localArchivedOrderMap = getArchivedOrderRemindersMap();
+
   // Helper to build a reminder item
   const buildReminder = (
     wo: WorkOrder,
@@ -571,7 +644,10 @@ export function calculateReminders(
     intervalMonths: number,
     label: string
   ): MaintenanceReminderItem => {
-    const ultimoAvisoStr = wo.ultimoAviso || wo.ultimoAvisoWhatsApp;
+    const localArchivedAt = wo.id ? localArchivedOrderMap[getOrderReminderArchiveKey(wo.id, category)] : undefined;
+    const rawUltimoAviso = (wo.ultimoAviso || wo.ultimoAvisoWhatsApp || localArchivedAt || '').trim();
+    const ultimoAvisoStr = rawUltimoAviso || undefined;
+    const yaNotificado = Boolean(ultimoAvisoStr);
     let diasDesdeUltimoAviso: number | undefined = undefined;
     let notificadoRecientemente = false;
 
@@ -658,6 +734,7 @@ export function calculateReminders(
       ultimoAviso: ultimoAvisoStr,
       diasDesdeUltimoAviso,
       notificadoRecientemente,
+      yaNotificado,
     };
   };
 
@@ -685,7 +762,9 @@ export function calculateReminders(
           24, // Caja: 24 meses
           'Mantenimiento de Caja (24 meses)'
         );
-        if (!options?.soloSinAvisoReciente || !item.notificadoRecientemente) {
+        const isHiddenByRecency = Boolean(options?.soloSinAvisoReciente && item.notificadoRecientemente);
+        const isHiddenByArchive = Boolean(options?.soloPendientes && item.yaNotificado);
+        if (!isHiddenByRecency && !isHiddenByArchive) {
           reminders.push(item);
         }
       }
@@ -722,7 +801,9 @@ export function calculateReminders(
           motorMonths,
           motorLabel
         );
-        if (!options?.soloSinAvisoReciente || !item.notificadoRecientemente) {
+        const isHiddenByRecency = Boolean(options?.soloSinAvisoReciente && item.notificadoRecientemente);
+        const isHiddenByArchive = Boolean(options?.soloPendientes && item.yaNotificado);
+        if (!isHiddenByRecency && !isHiddenByArchive) {
           reminders.push(item);
         }
       }
