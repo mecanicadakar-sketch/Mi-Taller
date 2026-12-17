@@ -16,6 +16,17 @@ export function pushBrowserHistoryStep(label: string) {
   }
 }
 
+export function ensureExitGuardHistoryStep() {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!window.history.state?.mitallerExitGuard) {
+      window.history.pushState({ mitallerNav: true, mitallerExitGuard: true, ts: Date.now() }, '');
+    }
+  } catch {
+    // Ignore history errors in restricted environments
+  }
+}
+
 export function registerBackHandler(id: string, onBack: () => void): () => void {
   const idx = backStack.findIndex((entry) => entry.id === id);
   if (idx !== -1) {
