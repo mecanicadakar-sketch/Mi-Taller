@@ -26,8 +26,6 @@ import {
   ChevronRight,
   ShieldAlert,
   HelpCircle,
-  Globe,
-  ExternalLink,
   Package,
   Download,
   Smartphone
@@ -308,20 +306,10 @@ export function ClientPortalView({
                     </button>
                   </div>
                 </form>
-                <div className="pt-3 border-t border-slate-800/80 mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="pt-3 border-t border-slate-800/80 mt-3">
                   <p className="text-xs text-slate-300 font-medium">
                     Escribe la patente en el recuadro blanco (sin espacios ni guiones) y presiona <strong className="text-amber-400">Buscar Estado</strong>.
                   </p>
-                  <a
-                    href="https://tallerya.vercel.app"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-xl text-xs font-extrabold transition-all shadow-2xs self-start sm:self-auto"
-                  >
-                    <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>Directorio de Servicio Para Vehículos</span>
-                    <ExternalLink className="w-3 h-3 text-amber-400 shrink-0" />
-                  </a>
                 </div>
               </div>
             </div>

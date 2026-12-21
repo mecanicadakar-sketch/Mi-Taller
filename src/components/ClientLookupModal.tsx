@@ -21,8 +21,6 @@ import {
   ChevronRight,
   Printer,
   Sparkles,
-  Globe,
-  ExternalLink,
   Package,
   Download,
   Smartphone
@@ -250,20 +248,10 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
               </button>
             </div>
 
-            <div className="pt-3 border-t border-amber-200/80 mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="pt-3 border-t border-amber-200/80 mt-3">
               <p className="text-xs text-slate-600 font-medium">
                 Ingrese el número de patente aquí (sin espacios ni guiones).
               </p>
-              <a
-                href="https://tallerya.vercel.app"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 border border-amber-500/30 rounded-xl text-xs font-extrabold transition-all shadow-2xs self-start sm:self-auto"
-              >
-                <Globe className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>Directorio de Servicio Para Vehículos</span>
-                <ExternalLink className="w-3 h-3 text-amber-600 shrink-0" />
-              </a>
             </div>
           </form>
 
