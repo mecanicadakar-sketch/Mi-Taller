@@ -29,7 +29,7 @@ export const PLAN_DEFINITIONS: Record<'basico' | 'pro' | 'anual', PlanDefinition
     features: [
       { text: 'Hasta 50 Vehículos registrados', included: true, highlight: true },
       { text: 'Sin descuento (tarifa mensual estándar)', included: true },
-      { text: 'No incluye Importar de Google Drive', included: false },
+      { text: 'No incluye Importar Archivos (Excel)', included: false },
       { text: 'Gestión de Clientes y Órdenes de trabajo', included: true },
       { text: 'Control de Repuestos e Inventario', included: true },
       { text: 'PDF, Impresión y Consulta por Patente', included: true },
@@ -49,7 +49,7 @@ export const PLAN_DEFINITIONS: Record<'basico' | 'pro' | 'anual', PlanDefinition
     features: [
       { text: 'Hasta 100 Vehículos registrados', included: true, highlight: true },
       { text: 'Paga 5 meses y lleva 1 mes GRATIS', included: true, highlight: true },
-      { text: 'Incluye Importar de Google Drive / Sheets', included: true, highlight: true },
+      { text: 'Incluye Importar Archivos (Excel)', included: true, highlight: true },
       { text: 'Asignación de Múltiples Mecánicos', included: true },
       { text: 'Recordatorios WhatsApp y Presupuestos', included: true },
       { text: 'Soporte Directo y Prioritario', included: true },
@@ -69,7 +69,7 @@ export const PLAN_DEFINITIONS: Record<'basico' | 'pro' | 'anual', PlanDefinition
     features: [
       { text: 'Vehículos ILIMITADOS (sin tope)', included: true, highlight: true },
       { text: 'Paga 10 meses y lleva 2 meses GRATIS', included: true, highlight: true },
-      { text: 'Incluye Importar de Google Drive / Sheets', included: true, highlight: true },
+      { text: 'Incluye Importar Archivos (Excel)', included: true, highlight: true },
       { text: 'Todo lo incluido en el Plan B Pro Taller', included: true },
       { text: 'Configuración y migración inicial asistida', included: true },
       { text: 'Garantía de precio congelado', included: true },
