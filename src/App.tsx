@@ -173,7 +173,7 @@ export default function App() {
   const handleOpenGoogleSheetsModal = () => {
     if (!planInfo.allowGoogleDriveImport) {
       const msg =
-        'El Plan A Básico no incluye Importar de Google Drive. Actualiza al Plan B Pro Taller (hasta 100 vehículos) o Plan C Anual Pro (Ilimitado).';
+        'El Plan A Básico no incluye Importar Archivos desde Excel. Actualiza al Plan B Pro Taller (hasta 100 vehículos) o Plan C Anual Pro (Ilimitado).';
       setSubscriptionLimitNotice(msg);
       setShowSubscriptionModal(true);
       showError('Función Plan B / C', msg);
