@@ -7,6 +7,7 @@ import {
   isFirestoreQuotaExhausted,
   markFirestoreQuotaExhausted,
 } from '../lib/firebase';
+import * as XLSX from 'xlsx';
 import { Client, InventoryItem, WorkOrder, Vehicle, OrderStatus } from '../types/tallerya';
 import { saveClient, saveInventoryItem, saveWorkOrder } from './tallerService';
 import { resolveProximoKm } from './whatsappReminderService';
@@ -16,6 +17,11 @@ export interface ParsedSheetData {
   title?: string;
   headers: string[];
   rows: Record<string, string>[];
+}
+
+export interface ParsedExcelData extends ParsedSheetData {
+  sheetNames: string[];
+  activeSheetName: string;
 }
 
 export interface ImportPreviewResult {
@@ -192,6 +198,147 @@ export function parseCsvContent(csvText: string): ParsedSheetData {
   }
 
   return { headers, rows };
+}
+
+function formatExcelCellValue(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    // Small offset prevents 23:59:59 timezone/rounding drift on Excel date cells
+    const safe = new Date(val.getTime() + 60 * 1000);
+    const day = safe.getDate();
+    const month = safe.getMonth() + 1;
+    const year = safe.getFullYear();
+    return `${day}/${month}/${year}`;
+  }
+  if (typeof val === 'boolean') return val ? 'Sí' : 'No';
+  return String(val).trim();
+}
+
+/**
+ * Parse an Excel (.xlsx, .xls) or CSV (.csv) file selected from the user's PC
+ */
+export async function parseExcelFile(
+  file: File,
+  preferredSheetName?: string
+): Promise<ParsedExcelData> {
+  const lowerName = file.name.toLowerCase();
+
+  if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt')) {
+    const text = await file.text();
+    const parsed = parseCsvContent(text);
+    return {
+      title: file.name,
+      headers: parsed.headers,
+      rows: parsed.rows,
+      sheetNames: ['CSV'],
+      activeSheetName: 'CSV',
+    };
+  }
+
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+  const sheetNames = workbook.SheetNames || [];
+
+  if (sheetNames.length === 0) {
+    throw new Error('El archivo Excel no contiene hojas con datos.');
+  }
+
+  const activeSheetName =
+    preferredSheetName && sheetNames.includes(preferredSheetName)
+      ? preferredSheetName
+      : sheetNames[0];
+
+  const worksheet = workbook.Sheets[activeSheetName];
+  const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+    header: 1,
+    defval: '',
+    raw: true,
+  });
+
+  // Find the first non-empty row to use as headers
+  let headerRowIndex = -1;
+  for (let i = 0; i < rawMatrix.length; i++) {
+    const row = rawMatrix[i];
+    if (Array.isArray(row) && row.some((cell) => formatExcelCellValue(cell) !== '')) {
+      headerRowIndex = i;
+      break;
+    }
+  }
+
+  if (headerRowIndex === -1) {
+    return {
+      title: file.name,
+      headers: [],
+      rows: [],
+      sheetNames,
+      activeSheetName,
+    };
+  }
+
+  const rawHeaders = rawMatrix[headerRowIndex] as unknown[];
+  const headers = rawHeaders.map((h, idx) => {
+    const formatted = formatExcelCellValue(h);
+    return formatted || `Columna_${idx + 1}`;
+  });
+
+  const rows: Record<string, string>[] = [];
+  for (let i = headerRowIndex + 1; i < rawMatrix.length; i++) {
+    const rowArr = rawMatrix[i] as unknown[];
+    if (!Array.isArray(rowArr)) continue;
+
+    const rowObj: Record<string, string> = {};
+    let hasData = false;
+
+    headers.forEach((h, colIdx) => {
+      const val = formatExcelCellValue(rowArr[colIdx]);
+      rowObj[h] = val;
+      if (val) hasData = true;
+    });
+
+    if (hasData) {
+      rows.push(rowObj);
+    }
+  }
+
+  return {
+    title: file.name,
+    headers,
+    rows,
+    sheetNames,
+    activeSheetName,
+  };
+}
+
+/**
+ * Generates and downloads a ready-to-fill Excel (.xlsx) template for MiTaller imports
+ */
+export function downloadExcelTemplate(): void {
+  const sampleRows = [
+    {
+      Cliente: 'Juan Pérez',
+      Teléfono: '0981123456',
+      Patente: 'ABCD123',
+      Marca: 'Toyota',
+      Modelo: 'Corolla',
+      Año: 2020,
+      Kilometraje: 65000,
+      'Intervalo KMs': 5000,
+      'Tipo de Aceite': '15W40 Mineral',
+      'Filtros Cambiados': 'Aceite, Aire',
+      'Fecha Ingreso': '24/12/2026',
+      Estado: 'listo',
+      'Notas/Observaciones': 'Mantenimiento preventivo 5.000 km',
+      Repuesto: 'Filtro de aceite Toyota',
+      Stock: 10,
+      Costo: 45000,
+      Precio: 65000,
+    },
+  ];
+
+  const worksheet = XLSX.utils.json_to_sheet(sampleRows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Datos');
+  XLSX.writeFile(workbook, 'plantilla_importacion_mitaller.xlsx');
 }
 
 function cleanId(str: string): string {
