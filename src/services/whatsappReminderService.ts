@@ -121,6 +121,9 @@ export function markOrderReminderArchivedLocally(
     const map = getArchivedOrderRemindersMap();
     map[getOrderReminderArchiveKey(orderId, category)] = fecha || new Date().toISOString();
     localStorage.setItem(ARCHIVED_ORDER_REMINDERS_KEY, JSON.stringify(map));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('mitaller-reminders-updated'));
+    }
   } catch {
     // ignore storage errors
   }
@@ -135,6 +138,9 @@ export function unmarkOrderReminderArchivedLocally(
     const map = getArchivedOrderRemindersMap();
     delete map[getOrderReminderArchiveKey(orderId, category)];
     localStorage.setItem(ARCHIVED_ORDER_REMINDERS_KEY, JSON.stringify(map));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('mitaller-reminders-updated'));
+    }
   } catch {
     // ignore storage errors
   }
@@ -885,7 +891,7 @@ export function formatWorkshopReminderName(tallerNombre?: string): string {
     /^(taller(\s+de)?\s+)?mecanicadakar$/i.test(raw) ||
     /^(taller(\s+de)?\s+)?mec[aá]nica\s+dakar$/i.test(raw)
   ) {
-    return 'Taller de Mecánica Dakar';
+    return 'Taller Mecánica Dakar';
   }
   return raw;
 }
@@ -934,7 +940,7 @@ export function buildWhatsAppMessage(
 
     text += `\n💡 La revisión y cambio preventivo de fluido/filtro de caja cada 24 meses es esencial para evitar desgastes de discos, sobrecalentamiento y reparaciones costosas de transmisión.\n\n`;
   } else {
-    text += `🚗 Le recordamos los datos del servicio de mantenimiento de su vehículo *${vehiculoDesc}*.\n`;
+    text += `🚗 Le recordamos el servicio de mantenimiento de su vehículo *${vehiculoDesc}*.\n`;
     text += `📅 *Fecha Realizada:* ${fechaRealizada}\n`;
     if (kmInicial) {
       text += `📍 *Km Inicial:* ${kmInicial}\n`;
@@ -954,14 +960,14 @@ export function buildWhatsAppMessage(
       text += `📅 Su próximo cambio de aceite y filtros está programado para el *${fechaVence}* (a los ${reminder.intervaloMeses} meses).\n`;
     }
 
-    text += `\n💡 El cambio periódico de aceite y filtros por tiempo (meses) previene la degradación por condensación y oxidación, protegiendo la compresión y vida útil del motor.\n\n`;
+    text += `\n`;
   }
 
   if (customNote) {
     text += `📝 *Nota adicional:* ${customNote}\n\n`;
   }
 
-  text += `📲 ¿Le gustaría agendar un turno para esta semana? Responda a este mensaje y con gusto le reservamos un horario. ¡Muchas gracias!`;
+  text += `📲 ¿Le gustaría agendar un turno para esta semana? Responda a este mensaje y con gusto le reservamos un Turno. ¡Muchas gracias!`;
 
   return text;
 }
