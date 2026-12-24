@@ -505,7 +505,7 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                               <button
                                 onClick={() => handleUpdateSubscription(w.id, 'basico', 'active', 30)}
                                 className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1"
-                                title="Hasta 50 Vehículos, sin descuento, sin Google Drive"
+                                title="Hasta 50 Vehículos, sin descuento, sin Importar Archivos"
                               >
                                 <span>Plan A (30d)</span>
                               </button>
@@ -894,7 +894,7 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                           </li>
                           <li className="flex items-center gap-1.5 text-red-400/90">
                             <X className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                            <span>No incluye Importar Google Drive</span>
+                            <span>No incluye Importar Archivos (Excel)</span>
                           </li>
                         </ul>
                       </div>
@@ -952,7 +952,7 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                           </li>
                           <li className="flex items-center gap-1.5 text-emerald-300">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                            <span>Incluye Importar de Google Drive</span>
+                            <span>Incluye Importar Archivos (Excel)</span>
                           </li>
                         </ul>
                       </div>
@@ -1008,7 +1008,7 @@ export function AdminPanelModal({ isOpen, onClose, currentUserEmail }: AdminPane
                           </li>
                           <li className="flex items-center gap-1.5 text-emerald-300">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                            <span>Incluye Importar de Google Drive</span>
+                            <span>Incluye Importar Archivos (Excel)</span>
                           </li>
                         </ul>
                       </div>

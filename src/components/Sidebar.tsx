@@ -296,17 +296,17 @@ export function Sidebar({
             }`}
             title={
               planInfo.allowGoogleDriveImport
-                ? 'Importar datos desde Google Drive / Sheets'
+                ? 'Importar datos desde Excel / PC'
                 : 'Disponible en Plan B Pro Taller y Plan C Anual Pro'
             }
           >
             <div className="flex items-center gap-3">
               <FileSpreadsheet className={`w-5 h-5 ${planInfo.allowGoogleDriveImport ? 'text-emerald-400' : 'text-slate-400'}`} />
-              <span>Importar Google Drive</span>
+              <span>Importar Archivos</span>
             </div>
             {planInfo.allowGoogleDriveImport ? (
               <span className="px-2 py-0.5 text-[10px] rounded-full font-extrabold bg-emerald-500 text-slate-950 uppercase tracking-wider">
-                SHEETS
+                EXCEL
               </span>
             ) : (
               <span className="px-2 py-0.5 text-[10px] rounded-full font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 uppercase tracking-wider">

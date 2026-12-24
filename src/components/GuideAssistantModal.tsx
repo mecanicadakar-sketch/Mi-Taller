@@ -313,7 +313,7 @@ export function GuideAssistantModal({
             </div>
             <div className="flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span><strong>Importar Planillas:</strong> Si tienes clientes en Google Sheets o Excel, puedes importarlos fácilmente desde la barra lateral.</span>
+              <span><strong>Importar Archivos:</strong> Si tienes clientes o datos en Excel (.xlsx, .xls o .csv), puedes importarlos desde tu PC usando el botón de la barra lateral.</span>
             </div>
           </div>
 

@@ -1,26 +1,25 @@
-import { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   FileSpreadsheet,
-  Link as LinkIcon,
-  LogIn,
+  Upload,
   CheckCircle2,
   AlertCircle,
   Users,
   Package,
   ClipboardList,
   Loader2,
-  Sparkles,
   Download,
   RefreshCw,
-  FileCode2
+  FileCode2,
+  X,
+  FileCheck2
 } from 'lucide-react';
 import {
-  parseGoogleSheetsUrl,
-  fetchGoogleSheetData,
+  parseExcelFile,
   parseCsvContent,
+  downloadExcelTemplate,
   mapSheetRowsToEntities,
   executeImportToFirestore,
-  getGoogleOAuthToken,
   ParsedSheetData,
   ImportPreviewResult
 } from '../services/googleDriveImportService';
@@ -37,19 +36,20 @@ export function GoogleSheetsImportModal({
   onClose,
   onImportSuccess,
 }: GoogleSheetsImportModalProps) {
-  // Pre-filled with user's unified Google Sheets link
-  const DEFAULT_LINK = 'https://docs.google.com/spreadsheets/d/18Pt10K0g_KAlzQzFjoXzT8n6eMttLgk9G5Zu0dDFYfA/edit?gid=0#gid=0';
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [sheetUrl, setSheetUrl] = useState<string>(DEFAULT_LINK);
-  const [gid, setGid] = useState<string>('0');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [sheetNames, setSheetNames] = useState<string[]>([]);
+  const [activeSheetName, setActiveSheetName] = useState<string>('');
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+
   const [importType, setImportType] = useState<'auto' | 'clients' | 'inventory' | 'orders'>('auto');
 
   // Manual fallback paste mode
   const [manualMode, setManualMode] = useState<boolean>(false);
   const [pastedCsv, setPastedCsv] = useState<string>('');
 
-  // OAuth & Fetch states
-  const [oauthToken, setOauthToken] = useState<string | null>(null);
+  // Loading & status states
   const [loading, setLoading] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -66,78 +66,135 @@ export function GoogleSheetsImportModal({
     ordersSaved: number;
   } | null>(null);
 
-  // Handle Google Sign In to authorize sheet access
-  const handleGoogleSignIn = async () => {
+  const processExcelFile = async (
+    file: File,
+    preferredSheet?: string,
+    targetType: 'auto' | 'clients' | 'inventory' | 'orders' = importType
+  ) => {
+    const lowerName = file.name.toLowerCase();
+    const isValidExt =
+      lowerName.endsWith('.xlsx') ||
+      lowerName.endsWith('.xls') ||
+      lowerName.endsWith('.csv') ||
+      lowerName.endsWith('.txt');
+
+    if (!isValidExt) {
+      setErrorMessage(
+        'Formato de archivo no compatible. Selecciona un archivo Excel (.xlsx, .xls) o CSV (.csv).'
+      );
+      return;
+    }
+
     try {
       setLoading(true);
       setErrorMessage('');
-      setStatusMessage('Conectando con tu cuenta de Google...');
-      const token = await getGoogleOAuthToken();
-      setOauthToken(token);
-      setStatusMessage('¡Conexión exitosa con Google Drive!');
+      setSaveSummary(null);
+      setStatusMessage(`Leyendo archivo "${file.name}"...`);
+
+      const data = await parseExcelFile(file, preferredSheet);
+      setSelectedFile(file);
+      setSheetNames(data.sheetNames);
+      setActiveSheetName(data.activeSheetName);
+      setParsedData(data);
+
+      const mapped = mapSheetRowsToEntities(data.rows, tallerId, targetType);
+      setPreviewResult(mapped);
+
+      if (mapped.rawRowsCount === 0) {
+        setErrorMessage('El archivo no contiene filas con datos en la hoja seleccionada.');
+        setStatusMessage('');
+      } else {
+        setStatusMessage(
+          `Se analizaron ${mapped.rawRowsCount} filas desde "${file.name}"${data.sheetNames.length > 1 ? ` (hoja: ${data.activeSheetName})` : ''}.`
+        );
+      }
     } catch (err: any) {
-      console.error('Error Google OAuth:', err);
+      console.error('Excel parse error:', err);
       setErrorMessage(
-        'No se pudo autenticar con Google. ' + (err?.message || 'Intenta nuevamente.')
+        'No se pudo leer el archivo Excel: ' + (err?.message || 'Verifica que el archivo no esté dañado o protegido con contraseña.')
       );
+      setStatusMessage('');
     } finally {
       setLoading(false);
     }
   };
 
-  // Fetch sheet from URL or OAuth
-  const handleFetchSheet = async () => {
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      processExcelFile(file);
+    }
+    // Reset input so re-selecting the same file still triggers onChange
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processExcelFile(file);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleSheetChange = (nextSheet: string) => {
+    setActiveSheetName(nextSheet);
+    if (selectedFile) {
+      processExcelFile(selectedFile, nextSheet, importType);
+    }
+  };
+
+  const handleImportTypeChange = (nextType: 'auto' | 'clients' | 'inventory' | 'orders') => {
+    setImportType(nextType);
+    if (parsedData && parsedData.rows.length > 0) {
+      const mapped = mapSheetRowsToEntities(parsedData.rows, tallerId, nextType);
+      setPreviewResult(mapped);
+    }
+  };
+
+  const handleClearFile = () => {
+    setSelectedFile(null);
+    setSheetNames([]);
+    setActiveSheetName('');
+    setParsedData(null);
+    setPreviewResult(null);
+    setStatusMessage('');
+    setErrorMessage('');
+  };
+
+  const handleAnalyzeManualText = () => {
     setErrorMessage('');
     setSaveSummary(null);
 
-    if (manualMode) {
-      if (!pastedCsv.trim()) {
-        setErrorMessage('Por favor pega el contenido de la hoja o archivo CSV.');
-        return;
-      }
-      try {
-        setLoading(true);
-        setStatusMessage('Procesando texto CSV/Tabla...');
-        const data = parseCsvContent(pastedCsv);
-        setParsedData(data);
-
-        const mapped = mapSheetRowsToEntities(data.rows, tallerId, importType);
-        setPreviewResult(mapped);
-        setStatusMessage(`Analizadas ${mapped.rawRowsCount} filas correctamente.`);
-      } catch (err: any) {
-        setErrorMessage('Error al procesar el texto: ' + (err?.message || String(err)));
-      } finally {
-        setLoading(false);
-      }
-      return;
-    }
-
-    const parsedUrl = parseGoogleSheetsUrl(sheetUrl);
-    if (!parsedUrl) {
-      setErrorMessage(
-        'El enlace de Google Sheets no es válido. Debe tener el formato https://docs.google.com/spreadsheets/d/ID_HOJA/...'
-      );
+    if (!pastedCsv.trim()) {
+      setErrorMessage('Por favor pega el contenido de la tabla de Excel o CSV.');
       return;
     }
 
     try {
       setLoading(true);
-      setStatusMessage('Leyendo datos desde Google Sheets...');
-
-      const sheetGid = parsedUrl.gid || gid || '0';
-      const data = await fetchGoogleSheetData(parsedUrl.spreadsheetId, sheetGid, oauthToken || undefined);
-
+      setStatusMessage('Procesando texto CSV / Tabla...');
+      const data = parseCsvContent(pastedCsv);
       setParsedData(data);
+
       const mapped = mapSheetRowsToEntities(data.rows, tallerId, importType);
       setPreviewResult(mapped);
-
-      setStatusMessage(`Se leyeron ${mapped.rawRowsCount} registros desde Google Sheets.`);
+      setStatusMessage(`Analizadas ${mapped.rawRowsCount} filas correctamente.`);
     } catch (err: any) {
-      console.warn('Fetch sheet error:', err);
-      setErrorMessage(
-        err?.message ||
-          'No se pudo leer la hoja. Si es privada, haz clic en "Iniciar Sesión con Google" o asegúrate de que el enlace esté disponible.'
-      );
+      setErrorMessage('Error al procesar el texto: ' + (err?.message || String(err)));
     } finally {
       setLoading(false);
     }
@@ -177,83 +234,163 @@ export function GoogleSheetsImportModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-7 space-y-5 shadow-2xl border border-slate-200 my-6">
+      <div className="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-7 space-y-5 shadow-2xl border border-slate-200 my-6 max-h-[92vh] overflow-y-auto">
         
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-500/10 text-emerald-600 rounded-xl">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-emerald-500/10 text-emerald-600 rounded-xl shrink-0">
               <FileSpreadsheet className="w-6 h-6" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-slate-900 text-lg flex items-center gap-2">
-                Importar Base de Datos desde <span className="text-emerald-600">Google Drive</span>
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-slate-900 text-base sm:text-lg flex flex-wrap items-center gap-1.5">
+                <span>Importar Archivos desde</span>
+                <span className="text-emerald-600">Excel / PC</span>
               </h3>
               <p className="text-xs text-slate-500">
-                Sincroniza tus clientes, vehículos, servicios e inventario a Firebase
+                Carga tus planillas .xlsx, .xls o .csv de clientes, vehículos, repuestos y órdenes
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 text-2xl font-bold p-1 rounded-lg hover:bg-slate-100 transition-colors"
+            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+            title="Cerrar"
           >
-            &times;
+            <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Informative banner */}
-        <div className="bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20 rounded-xl p-3.5 text-xs text-slate-800 space-y-1.5">
-          <div className="flex items-center gap-2 font-bold text-emerald-900">
-            <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Enlace de tu Hoja de Google Sheets detectado</span>
-          </div>
-          <p className="text-slate-600 leading-relaxed">
-            Hemos configurado tu enlace de Google Drive. Puedes conectarte con Google si la hoja es privada o hacer clic en <b>"Analizar y Cargar Hoja"</b> para importar tus datos.
-          </p>
         </div>
 
         {/* Input Controls */}
         <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <LinkIcon className="w-4 h-4 text-emerald-600" />
-              URL de Google Sheets (Google Drive):
+              <Upload className="w-4 h-4 text-emerald-600" />
+              {manualMode ? 'Pegar datos desde Excel / CSV:' : 'Selecciona un archivo Excel desde tu PC:'}
             </label>
 
-            <button
-              onClick={() => setManualMode(!manualMode)}
-              className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold underline flex items-center gap-1"
-            >
-              <FileCode2 className="w-3.5 h-3.5" />
-              {manualMode ? 'Usar Enlace URL' : 'Pegar texto CSV/Tabla directamente'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={downloadExcelTemplate}
+                className="text-xs text-slate-600 hover:text-emerald-700 font-semibold flex items-center gap-1 cursor-pointer"
+                title="Descargar una planilla Excel de ejemplo con las columnas recomendadas"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Descargar plantilla Excel</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setManualMode(!manualMode);
+                  setErrorMessage('');
+                  setStatusMessage('');
+                }}
+                className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold underline flex items-center gap-1 cursor-pointer"
+              >
+                <FileCode2 className="w-3.5 h-3.5" />
+                {manualMode ? 'Subir archivo Excel' : 'Pegar texto CSV/Tabla'}
+              </button>
+            </div>
           </div>
 
           {!manualMode ? (
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="space-y-3">
               <input
-                type="text"
-                value={sheetUrl}
-                onChange={(e) => setSheetUrl(e.target.value)}
-                placeholder="https://docs.google.com/spreadsheets/d/..."
-                className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.txt"
+                onChange={handleFileInputChange}
+                className="hidden"
               />
-              <button
-                onClick={handleGoogleSignIn}
-                className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-2 shrink-0 transition-colors"
-                title="Iniciar sesión con Google para acceder a archivos de Google Drive privados"
-              >
-                <LogIn className="w-4 h-4 text-emerald-400" />
-                <span>{oauthToken ? ' Google Conectado' : 'Conectar Google'}</span>
-              </button>
+
+              {!selectedFile ? (
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  onDrop={handleDrop}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  className={`border-2 border-dashed rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition-all ${
+                    isDragging
+                      ? 'border-emerald-500 bg-emerald-50 scale-[1.01]'
+                      : 'border-slate-300 bg-white hover:border-emerald-500 hover:bg-emerald-50/40'
+                  }`}
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto mb-3">
+                    {loading ? (
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                    ) : (
+                      <Upload className="w-6 h-6" />
+                    )}
+                  </div>
+                  <p className="text-sm font-extrabold text-slate-900">
+                    {loading ? 'Analizando archivo Excel...' : 'Haz clic aquí o arrastra tu archivo Excel'}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Formatos compatibles: <strong>.xlsx</strong>, <strong>.xls</strong> y <strong>.csv</strong>
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white border border-emerald-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg shrink-0">
+                      <FileCheck2 className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {selectedFile.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {(selectedFile.size / 1024).toFixed(1)} KB
+                        {sheetNames.length > 1 ? ` • ${sheetNames.length} hojas detectadas` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                    >
+                      Cambiar archivo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearFile}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                      title="Quitar archivo"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Sheet selector when workbook has multiple tabs */}
+              {sheetNames.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs font-semibold text-slate-600">Hoja del Excel:</span>
+                  <select
+                    value={activeSheetName}
+                    onChange={(e) => handleSheetChange(e.target.value)}
+                    className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500"
+                  >
+                    {sheetNames.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           ) : (
             <textarea
               rows={4}
               value={pastedCsv}
               onChange={(e) => setPastedCsv(e.target.value)}
-              placeholder="Pega aquí el contenido copiado de Excel o Google Sheets (separado por comas o tabulaciones)..."
+              placeholder="Pega aquí el contenido copiado de Excel (separado por comas o tabulaciones)..."
               className="w-full p-3 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
           )}
@@ -264,33 +401,57 @@ export function GoogleSheetsImportModal({
               <span className="text-xs font-semibold text-slate-600">Tipo de Datos:</span>
               <select
                 value={importType}
-                onChange={(e: any) => setImportType(e.target.value)}
-                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none"
+                onChange={(e) => handleImportTypeChange(e.target.value as any)}
+                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500"
               >
-                <option value="auto"> Detección Automática</option>
-                <option value="clients"> Clientes y Vehículos</option>
-                <option value="inventory"> Inventario / Repuestos / Servicios</option>
-                <option value="orders"> Órdenes de Trabajo</option>
+                <option value="auto">Detección Automática</option>
+                <option value="clients">Clientes y Vehículos</option>
+                <option value="inventory">Inventario / Repuestos / Servicios</option>
+                <option value="orders">Órdenes de Trabajo</option>
               </select>
             </div>
 
-            <button
-              onClick={handleFetchSheet}
-              disabled={loading}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Procesando...</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Analizar y Cargar Hoja</span>
-                </>
-              )}
-            </button>
+            {manualMode ? (
+              <button
+                type="button"
+                onClick={handleAnalyzeManualText}
+                disabled={loading}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Procesando...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Analizar Datos</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              selectedFile && (
+                <button
+                  type="button"
+                  onClick={() => processExcelFile(selectedFile, activeSheetName, importType)}
+                  disabled={loading}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Procesando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Volver a Analizar</span>
+                    </>
+                  )}
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -312,7 +473,7 @@ export function GoogleSheetsImportModal({
         {/* Results Preview */}
         {previewResult && (
           <div className="space-y-3 border border-slate-200 rounded-2xl p-4 bg-white">
-            <h4 className="font-extrabold text-slate-900 text-sm flex items-center justify-between">
+            <h4 className="font-extrabold text-slate-900 text-sm flex flex-wrap items-center justify-between gap-2">
               <span>Vista Previa de Registros Detectados:</span>
               <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
                 {previewResult.rawRowsCount} Filas Analizadas
@@ -410,21 +571,21 @@ export function GoogleSheetsImportModal({
           <div className="p-4 bg-emerald-500 text-slate-950 font-bold rounded-2xl shadow-lg space-y-1">
             <div className="flex items-center gap-2 text-sm">
               <CheckCircle2 className="w-5 h-5 text-slate-950" />
-              <span>¡Importación Completada con Éxito en Firebase!</span>
+              <span>¡Importación Completada con Éxito!</span>
             </div>
-            <div className="text-xs font-semibold text-slate-900 flex gap-4 pt-1">
-              <span>👥 {saveSummary.clientsSaved} Clientes guardados</span>
-              <span>📦 {saveSummary.inventorySaved} Items de Inventario guardados</span>
-              <span>📋 {saveSummary.ordersSaved} Órdenes guardadas</span>
+            <div className="text-xs font-semibold text-slate-900 flex flex-wrap gap-4 pt-1">
+              <span>{saveSummary.clientsSaved} Clientes guardados</span>
+              <span>{saveSummary.inventorySaved} Items de Inventario guardados</span>
+              <span>{saveSummary.ordersSaved} Órdenes guardadas</span>
             </div>
           </div>
         )}
 
         {/* Footer actions */}
-        <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+            className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
           >
             Cerrar
           </button>
@@ -434,7 +595,7 @@ export function GoogleSheetsImportModal({
               <button
                 onClick={handleImportToFirebase}
                 disabled={saving || (previewResult.clients.length === 0 && previewResult.inventory.length === 0 && previewResult.workOrders.length === 0)}
-                className="px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 disabled:opacity-50"
+                className="px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
               >
                 {saving ? (
                   <>

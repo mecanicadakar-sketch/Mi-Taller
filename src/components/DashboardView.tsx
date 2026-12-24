@@ -77,9 +77,9 @@ export function DashboardView({
   const displayOrdersList = q ? searchResults : activeOrders.slice(0, 5);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-3 sm:p-6 space-y-5 sm:space-y-6">
       {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-6 text-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 border border-slate-800">
+      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-4 sm:p-6 text-white shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 border border-slate-800">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-full text-xs font-semibold">
             <Wrench className="w-3.5 h-3.5" />
@@ -123,12 +123,12 @@ export function DashboardView({
               }`}
               title={
                 allowGoogleDriveImport
-                  ? 'Importar datos desde Google Drive'
+                  ? 'Importar datos desde Excel / PC'
                   : 'Disponible en Plan B Pro Taller y Plan C Anual Pro'
               }
             >
               <FileSpreadsheet className={`w-4 h-4 ${allowGoogleDriveImport ? 'text-emerald-400' : 'text-amber-400'}`} />
-              <span>Importar Google Drive</span>
+              <span>Importar Archivos</span>
               {!allowGoogleDriveImport && (
                 <span className="px-1.5 py-0.5 text-[10px] rounded-md bg-amber-500 text-slate-950 font-black uppercase">
                   Plan B/C
@@ -259,8 +259,8 @@ export function DashboardView({
                   onClick={() => onSelectOrder(order)}
                   className="p-4 rounded-xl border border-slate-200 hover:border-amber-400 hover:shadow-xs transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="font-bold text-slate-900 text-sm">{order.numeroOrden}</span>
                       <span className="px-2 py-0.5 bg-slate-900 text-amber-400 font-mono font-bold text-xs rounded-md">
                         {order.vehiculo.patente}
@@ -317,7 +317,7 @@ export function DashboardView({
                 {lowStockItems.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 bg-amber-50/60 border border-amber-200 rounded-lg flex items-center justify-between text-xs"
+                    className="p-3 bg-amber-50/60 border border-amber-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <div>
                       <p className="font-semibold text-slate-900">{item.nombre}</p>

@@ -223,11 +223,11 @@ export function SubscriptionModal({
               {isExpired
                 ? '¡Tu periodo de prueba ha finalizado! Selecciona o activa un plan para continuar.'
                 : planInfo.planKey === 'anual'
-                ? '¡Tienes Plan C Anual Pro Activo! Disfrutas de vehículos ilimitados e Importación Google Drive.'
+                ? '¡Tienes Plan C Anual Pro Activo! Disfrutas de vehículos ilimitados e Importar Archivos (Excel).'
                 : planInfo.planKey === 'pro'
-                ? '¡Tienes Plan B Pro Taller Activo! Hasta 100 vehículos e Importación Google Drive incluidos.'
+                ? '¡Tienes Plan B Pro Taller Activo! Hasta 100 vehículos e Importar Archivos (Excel) incluidos.'
                 : planInfo.planKey === 'basico'
-                ? 'Tienes Plan A Básico Activo (hasta 50 vehículos, sin Importar de Google Drive).'
+                ? 'Tienes Plan A Básico Activo (hasta 50 vehículos, sin Importar Archivos (Excel)).'
                 : `Te quedan ${daysLeft} días de prueba gratuita (hasta 50 vehículos).`}
             </span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/80 border border-slate-300/70 text-[11px] font-bold text-slate-800">
