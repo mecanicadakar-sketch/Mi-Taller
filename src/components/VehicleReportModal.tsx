@@ -407,6 +407,16 @@ export function VehicleReportModal({
                                       ✓ F. Habitác.
                                     </span>
                                   )}
+                                  {wo.mantenimiento.aceiteCajaAutomatica && (
+                                    <span className="text-[10px] bg-amber-50 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded font-bold">
+                                      ⚡ Aceite Caja Auto
+                                    </span>
+                                  )}
+                                  {wo.mantenimiento.aceiteCajaManual && (
+                                    <span className="text-[10px] bg-amber-50 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded font-bold">
+                                      ⚡ Aceite Caja Manual
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </td>

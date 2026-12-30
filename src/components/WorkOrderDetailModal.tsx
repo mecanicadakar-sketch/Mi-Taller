@@ -92,6 +92,7 @@ export function WorkOrderDetailModal({
 
   const isCajaService = Boolean(
     order.mantenimiento?.aceiteCajaAutomatica ||
+    order.mantenimiento?.aceiteCajaManual ||
     order.mantenimiento?.filtroCajaATF ||
     intervaloKm === 50000
   );
@@ -264,7 +265,7 @@ export function WorkOrderDetailModal({
           filtroAceite: true,
           filtroAire: true,
           aceiteMotor: true,
-          tipoAceiteMotor: finalInterval === 5000 ? '15W40 Mineral' : '5W30 Sintético',
+          tipoAceiteMotor: finalInterval === 5000 ? '10W40 Semi sintético' : '5W30 Sintético',
         }),
         intervaloKm: finalInterval,
         proximoKmService: finalTargetKm,
@@ -672,7 +673,7 @@ export function WorkOrderDetailModal({
               <div className="flex flex-wrap gap-1.5 pt-1 border-t border-emerald-100">
                 {order.mantenimiento.aceiteMotor && (
                   <span className="bg-white border border-emerald-300 text-emerald-900 font-semibold px-2 py-0.5 rounded-md text-[11px]">
-                    ✓ Aceite Motor ({order.mantenimiento.tipoAceiteMotor || (intervaloKm === 5000 ? '15W40 Mineral' : 'Sintético')})
+                    ✓ Aceite Motor ({order.mantenimiento.tipoAceiteMotor || (intervaloKm === 5000 ? '10W40 Semi sintético' : 'Sintético')})
                   </span>
                 )}
                 {order.mantenimiento.filtroAceite && (
@@ -703,6 +704,11 @@ export function WorkOrderDetailModal({
                 {order.mantenimiento.aceiteCajaAutomatica && (
                   <span className="bg-amber-100 border border-amber-300 text-amber-950 font-bold px-2 py-0.5 rounded-md text-[11px]">
                     ⚡ Aceite Caja Auto (ATF)
+                  </span>
+                )}
+                {order.mantenimiento.aceiteCajaManual && (
+                  <span className="bg-amber-100 border border-amber-300 text-amber-950 font-bold px-2 py-0.5 rounded-md text-[11px]">
+                    ⚡ Aceite Caja Manual
                   </span>
                 )}
                 {order.mantenimiento.correaDistribucion && (

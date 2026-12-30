@@ -323,7 +323,7 @@ export function ClientsView({
   };
 
   return (
-    <div className="p-6 space-y-6 relative pb-24">
+    <div className="p-3 sm:p-6 space-y-5 sm:space-y-6 relative pb-24">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
         <div className="space-y-1.5">
@@ -399,8 +399,8 @@ export function ClientsView({
               }`}
             >
               {/* Client Info */}
-              <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-start gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-start gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => toggleSelectClient(client.id)}
@@ -1417,6 +1417,16 @@ export function ClientsView({
                               {order.mantenimiento.filtroHabitaculo && (
                                 <span className="px-2.5 py-1 bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-[11px] rounded-lg font-bold">
                                   ✓ Filtro Habitáculo
+                                </span>
+                              )}
+                              {order.mantenimiento.aceiteCajaAutomatica && (
+                                <span className="px-2.5 py-1 bg-amber-950/60 border border-amber-800/80 text-amber-300 text-[11px] rounded-lg font-bold">
+                                  ⚡ Aceite Caja Auto (ATF)
+                                </span>
+                              )}
+                              {order.mantenimiento.aceiteCajaManual && (
+                                <span className="px-2.5 py-1 bg-amber-950/60 border border-amber-800/80 text-amber-300 text-[11px] rounded-lg font-bold">
+                                  ⚡ Aceite Caja Manual
                                 </span>
                               )}
                               {Boolean(order.mantenimiento.proximoKmService || (order.vehiculo?.kilometraje && order.mantenimiento.intervaloKm)) && (

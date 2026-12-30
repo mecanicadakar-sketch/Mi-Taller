@@ -499,6 +499,11 @@ export function ClientPortalView({
                                         ⚡ Aceite Caja Auto (ATF)
                                       </span>
                                     )}
+                                    {order.mantenimiento.aceiteCajaManual && (
+                                      <span className="bg-amber-950/60 border border-amber-700/60 text-amber-200 font-medium px-2 py-0.5 rounded-md text-[11px]">
+                                        ⚡ Aceite Caja Manual
+                                      </span>
+                                    )}
                                     {order.mantenimiento.correaDistribucion && (
                                       <span className="bg-rose-950/60 border border-rose-700/60 text-rose-200 font-medium px-2 py-0.5 rounded-md text-[11px]">
                                         ⚡ Kit Correa Distribución

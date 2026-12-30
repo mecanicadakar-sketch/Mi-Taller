@@ -94,8 +94,9 @@ export function NewWorkOrderModal({
   const [filtroHabitaculo, setFiltroHabitaculo] = useState(false);
   const [filtroCajaATF, setFiltroCajaATF] = useState(false);
   const [aceiteMotor, setAceiteMotor] = useState(true);
-  const [tipoAceiteMotor, setTipoAceiteMotor] = useState('15W40 Mineral (5.000 km)');
+  const [tipoAceiteMotor, setTipoAceiteMotor] = useState('10W40 Semi sintético (5.000 km)');
   const [aceiteCajaAutomatica, setAceiteCajaAutomatica] = useState(false);
+  const [aceiteCajaManual, setAceiteCajaManual] = useState(false);
   const [correaDistribucion, setCorreaDistribucion] = useState(false);
   const [bujias, setBujias] = useState(false);
   const [pastillasFreno, setPastillasFreno] = useState(false);
@@ -302,7 +303,7 @@ export function NewWorkOrderModal({
     setCustomProximoKm(calculatedTarget > 0 ? String(calculatedTarget) : '');
 
     if (km === 5000) {
-      setTipoAceiteMotor('15W40 Mineral (5.000 km)');
+      setTipoAceiteMotor('10W40 Semi sintético (5.000 km)');
       setFiltroAceite(true);
       setFiltroAire(true);
       setAceiteMotor(true);
@@ -310,6 +311,7 @@ export function NewWorkOrderModal({
       setFiltroHabitaculo(false);
       setFiltroCajaATF(false);
       setAceiteCajaAutomatica(false);
+      setAceiteCajaManual(false);
     } else if (km === 7000) {
       setTipoAceiteMotor('10W40 Semisintético (7.000 km)');
       setFiltroAceite(true);
@@ -319,6 +321,7 @@ export function NewWorkOrderModal({
       setFiltroHabitaculo(false);
       setFiltroCajaATF(false);
       setAceiteCajaAutomatica(false);
+      setAceiteCajaManual(false);
     } else if (km === 10000) {
       setTipoAceiteMotor('5W30 Sintético (10.000 km)');
       setFiltroAceite(true);
@@ -328,6 +331,7 @@ export function NewWorkOrderModal({
       setFiltroHabitaculo(true);
       setFiltroCajaATF(false);
       setAceiteCajaAutomatica(false);
+      setAceiteCajaManual(false);
     } else if (km === 20000) {
       setTipoAceiteMotor('5W30 Sintético (20.000 km)');
       setFiltroAceite(true);
@@ -339,6 +343,7 @@ export function NewWorkOrderModal({
       setPastillasFreno(true);
       setFiltroCajaATF(false);
       setAceiteCajaAutomatica(false);
+      setAceiteCajaManual(false);
     } else if (km === 50000) {
       setFiltroAceite(true);
       setFiltroAire(true);
@@ -361,7 +366,7 @@ export function NewWorkOrderModal({
   };
 
   // Calculation of months and estimated expiration date for next service
-  const isCajaService = Boolean(aceiteCajaAutomatica || filtroCajaATF);
+  const isCajaService = Boolean(aceiteCajaAutomatica || aceiteCajaManual || filtroCajaATF);
   const getMonthsForInterval = (km: number, isCaja: boolean) => {
     if (isCaja) return 24;
     if (km <= 5000) return 6;
@@ -394,6 +399,7 @@ export function NewWorkOrderModal({
     if (filtroHabitaculo) items.push('Filtro de Habitáculo/AA');
     if (filtroCajaATF) items.push('Filtro de Caja ATF');
     if (aceiteCajaAutomatica) items.push('Aceite Caja Automática (ATF)');
+    if (aceiteCajaManual) items.push('Aceite Caja Manual');
     if (correaDistribucion) items.push('Kit Correa de Distribución');
     if (bujias) items.push('Juego de Bujías');
     if (pastillasFreno) items.push('Pastillas de Freno');
@@ -455,6 +461,7 @@ export function NewWorkOrderModal({
           aceiteMotor,
           tipoAceiteMotor,
           aceiteCajaAutomatica,
+          aceiteCajaManual,
           correaDistribucion,
           bujias,
           pastillasFreno,
@@ -827,7 +834,7 @@ export function NewWorkOrderModal({
             </div>
 
             <p className="text-[11px] text-slate-600">
-              Selecciona el intervalo de mantenimiento para cargar automáticamente filtros, lubricantes, caja automática o correa de distribución.
+              Selecciona el intervalo de mantenimiento para cargar automáticamente filtros, lubricantes, caja manual/automática o correa de distribución.
             </p>
 
             {/* Quick Interval Selector Buttons */}
@@ -973,6 +980,20 @@ export function NewWorkOrderModal({
                       className="rounded text-amber-600"
                     />
                     <span>Aceite Caja Auto (ATF)</span>
+                  </label>
+
+                  <label className={`flex items-center gap-2 p-2 rounded-lg border font-bold ${
+                    aceiteCajaManual
+                      ? 'bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-white border-slate-200 text-slate-800'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={aceiteCajaManual}
+                      onChange={(e) => setAceiteCajaManual(e.target.checked)}
+                      className="rounded text-amber-600"
+                    />
+                    <span>Aceite Caja Manual</span>
                   </label>
 
                   <label className={`flex items-center gap-2 p-2 rounded-lg border font-bold ${

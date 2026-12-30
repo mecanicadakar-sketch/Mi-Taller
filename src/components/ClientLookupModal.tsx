@@ -455,6 +455,11 @@ export function ClientLookupModal({ isOpen, onClose, localWorkOrders = [], mecha
                                     ⚡ Aceite Caja Auto (ATF)
                                   </span>
                                 )}
+                                {order.mantenimiento.aceiteCajaManual && (
+                                  <span className="bg-amber-100 border border-amber-300 text-amber-950 font-bold px-2 py-0.5 rounded-md text-[11px]">
+                                    ⚡ Aceite Caja Manual
+                                  </span>
+                                )}
                                 {order.mantenimiento.correaDistribucion && (
                                   <span className="bg-rose-100 border border-rose-300 text-rose-950 font-bold px-2 py-0.5 rounded-md text-[11px]">
                                     ⚡ Kit Correa Distribución
