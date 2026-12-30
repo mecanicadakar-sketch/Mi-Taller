@@ -323,7 +323,7 @@ export function downloadExcelTemplate(): void {
       Año: 2020,
       Kilometraje: 65000,
       'Intervalo KMs': 5000,
-      'Tipo de Aceite': '15W40 Mineral',
+      'Tipo de Aceite': '10W40 Semi sintético',
       'Filtros Cambiados': 'Aceite, Aire',
       'Fecha Ingreso': '24/12/2026',
       Estado: 'listo',
@@ -607,14 +607,20 @@ export function mapSheetRowsToEntities(
     const maintenanceObj = hasServiceDetails
       ? {
           intervaloKm: intervalKm || 5000,
-          tipoAceiteMotor: tipoAceite || (intervalKm === 5000 ? '15W40 Mineral' : '5W30 Sintético'),
+          tipoAceiteMotor: tipoAceite || (intervalKm === 5000 ? '10W40 Semi sintético' : '5W30 Sintético'),
           proximoKmService: calculatedNextKm,
           filtroAceite: filtrosLower.includes('aceite') || filtrosLower.length === 0,
           filtroAire: filtrosLower.includes('aire') || filtrosLower.length === 0,
           filtroCombustible: filtrosLower.includes('combustible'),
           filtroHabitaculo: filtrosLower.includes('habitaculo') || filtrosLower.includes('a/a') || filtrosLower.includes('aa'),
-          filtroCajaATF: filtrosLower.includes('atf') || filtrosLower.includes('caja'),
-          aceiteCajaAutomatica: filtrosLower.includes('atf') || filtrosLower.includes('caja'),
+          filtroCajaATF:
+            filtrosLower.includes('atf') ||
+            (filtrosLower.includes('caja') && !filtrosLower.includes('manual') && !filtrosLower.includes('mecanica') && !filtrosLower.includes('mecánica')),
+          aceiteCajaAutomatica:
+            filtrosLower.includes('atf') ||
+            (filtrosLower.includes('caja') && !filtrosLower.includes('manual') && !filtrosLower.includes('mecanica') && !filtrosLower.includes('mecánica')),
+          aceiteCajaManual:
+            filtrosLower.includes('caja') && (filtrosLower.includes('manual') || filtrosLower.includes('mecanica') || filtrosLower.includes('mecánica')),
           aceiteMotor: true,
           notasService: falla || '',
         }

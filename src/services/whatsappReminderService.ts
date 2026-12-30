@@ -204,7 +204,11 @@ export function formatWhatsAppPhone(phone: string): string {
  * Checks if a work order involves gearbox / transmission maintenance.
  */
 export function isGearboxService(wo: Partial<WorkOrder>): boolean {
-  if (wo.mantenimiento?.aceiteCajaAutomatica || wo.mantenimiento?.filtroCajaATF) {
+  if (
+    wo.mantenimiento?.aceiteCajaAutomatica ||
+    wo.mantenimiento?.aceiteCajaManual ||
+    wo.mantenimiento?.filtroCajaATF
+  ) {
     return true;
   }
   const corpus = [
