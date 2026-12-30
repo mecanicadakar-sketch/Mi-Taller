@@ -240,6 +240,8 @@ export function downloadVehicleHistoryPDF({
       if (wo.mantenimiento.filtroAire) checks.push('F.Aire');
       if (wo.mantenimiento.filtroCombustible) checks.push('F.Combust');
       if (wo.mantenimiento.filtroHabitaculo) checks.push('F.Habitáculo');
+      if (wo.mantenimiento.aceiteCajaAutomatica) checks.push('Aceite Caja Auto (ATF)');
+      if (wo.mantenimiento.aceiteCajaManual) checks.push('Aceite Caja Manual');
       if (checks.length > 0) {
         serviciosDesc.push(`Mantenimiento: ${checks.join(', ')}`);
       }
