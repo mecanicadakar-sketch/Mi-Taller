@@ -91,7 +91,8 @@ export interface MantenimientoChecklist {
   filtroCajaATF?: boolean; // Filtro de caja de cambios automática ATF
   aceiteMotor?: boolean;
   tipoAceiteMotor?: string; // ej. 10W40, 5W30 Sintético
-  aceiteCajaAutomatica?: boolean; // ATF / Transmisión
+  aceiteCajaAutomatica?: boolean; // ATF / Transmisión automática
+  aceiteCajaManual?: boolean; // Transmisión manual / mecánica
   correaDistribucion?: boolean; // Kit Correa Distribución
   bujias?: boolean;
   pastillasFreno?: boolean;
