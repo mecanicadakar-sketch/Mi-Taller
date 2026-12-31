@@ -1412,6 +1412,8 @@ export default function App() {
           {activeTab === 'budgets' && (
             <BudgetView
               budgets={budgets}
+              clients={clients}
+              workOrders={workOrders}
               workshop={workshop}
               onAddBudget={handleAddBudget}
               onUpdateBudget={handleUpdateBudget}
