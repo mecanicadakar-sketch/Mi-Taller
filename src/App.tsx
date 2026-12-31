@@ -444,9 +444,10 @@ export default function App() {
           const currentName = (w.nombreTaller || '').trim();
           if (
             (isMasterUser && !currentName) ||
-            /^(taller(\s+de)?\s+)?mecanicadakar$/i.test(currentName)
+            /^(taller(\s+de)?\s+)?mecanicadakar$/i.test(currentName) ||
+            /^taller(\s+de)?\s+mec[aá]nica\s+dakar$/i.test(currentName)
           ) {
-            return { ...w, nombreTaller: 'Taller de Mecánica Dakar' };
+            return { ...w, nombreTaller: 'Mecánica Dakar' };
           }
           return w;
         };
@@ -471,12 +472,12 @@ export default function App() {
           } else {
             // Auto-create initial workshop profile doc in Firestore if missing
             const defaultName = isMasterUser
-              ? 'Taller de Mecánica Dakar'
+              ? 'Mecánica Dakar'
               : currentUser.displayName
               ? `Taller de ${currentUser.displayName}`
               : currentUser.email
               ? `Taller ${currentUser.email.split('@')[0]}`
-              : 'Taller de Mecánica Dakar';
+              : 'Mecánica Dakar';
 
             const newWorkshop: Workshop = {
               id: currentUser.uid,
