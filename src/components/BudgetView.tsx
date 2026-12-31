@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Budget, Client, WorkOrder, Workshop } from '../types/tallerya';
 import { PrintBudgetModal } from './PrintBudgetModal';
-import { Plus, Printer, Edit, Trash2, Search, X, Save, Send, CheckSquare, Square, RefreshCw, AlertTriangle, ArrowLeft, Car, User, CheckCircle2 } from 'lucide-react';
+import { Plus, Printer, Edit, Trash2, Search, X, Save, Send, CheckSquare, Square, RefreshCw, AlertTriangle, ArrowLeft, Car, User, CheckCircle2, FileDown } from 'lucide-react';
 import { matchesQuery } from '../utils/searchUtils';
 import { formatDateSpanish } from '../utils/dateUtils';
 import { useBackButtonModal } from '../utils/backNavigation';
+import { loadBudgetHeaderData, shareBudgetPDFViaWhatsApp } from '../utils/budgetPdfUtils';
 
 interface BudgetViewProps {
   budgets: Budget[];
@@ -81,47 +82,25 @@ export function BudgetView({
   useBackButtonModal(!!budgetToDelete, () => setBudgetToDelete(null), 'budget-delete-modal');
   useBackButtonModal(showBatchDeleteConfirm, () => setShowBatchDeleteConfirm(false), 'budget-batch-delete');
 
-  const handleShareWhatsApp = (b: Budget) => {
-    let savedHeader = {
-      nombreTaller: workshop?.nombreTaller || 'MiTaller',
-      direccion: workshop?.direccion || '',
-      telefono: workshop?.telefono || '',
-    };
+  const [pdfToast, setPdfToast] = useState<string | null>(null);
+
+  const handleShareWhatsApp = async (b: Budget) => {
     try {
-      const saved = localStorage.getItem('mitaller_print_header_data');
-      if (saved) {
-        savedHeader = { ...savedHeader, ...JSON.parse(saved) };
+      const headerData = loadBudgetHeaderData(workshop);
+      const result = await shareBudgetPDFViaWhatsApp(b, headerData);
+      if (result.mode === 'shared') {
+        setPdfToast(`PDF "${result.filename}" listo para enviar por WhatsApp.`);
+      } else if (result.mode === 'downloaded_and_opened') {
+        setPdfToast(
+          `Se descargó "${result.filename}". Solo adjúntalo o arrástralo en el chat de WhatsApp que se abrió.`
+        );
       }
-    } catch (e) {}
-
-    const itemsList = b.items
-      .map(
-        (it) =>
-          `• ${it.descripcion} (x${it.cantidad}) - $${(
-            it.subtotal || it.cantidad * it.precioUnitario
-          ).toLocaleString('es-AR')}`
-      )
-      .join('\n');
-
-    let text = `📋 *PRESUPUESTO ${b.numeroPresupuesto}*\n`;
-    text += `🏬 *${savedHeader.nombreTaller}*\n`;
-    if (savedHeader.direccion) text += `📍 ${savedHeader.direccion}\n`;
-    if (savedHeader.telefono) text += `📞 Tel/WA: ${savedHeader.telefono}\n`;
-    text += `\n👤 *Cliente:* ${b.clienteNombre}\n`;
-    text += `🚗 *Vehículo:* ${b.vehiculoInfo}\n`;
-    text += `📅 *Fecha:* ${b.fecha}\n`;
-    text += `\n🛠️ *DETALLE DE SERVICIOS Y REPUESTOS:*\n${itemsList}\n`;
-    if (b.descuento > 0) {
-      text += `\n🏷️ *Descuento:* -$${b.descuento.toLocaleString('es-AR')}\n`;
+      setTimeout(() => setPdfToast(null), 6500);
+    } catch (err) {
+      console.error('Error generando PDF para WhatsApp:', err);
+      setPdfToast('No se pudo generar el PDF. Abre "Imprimir / PDF" para descargarlo.');
+      setTimeout(() => setPdfToast(null), 5000);
     }
-    text += `\n💰 *TOTAL ESTIMADO:* *$${b.total.toLocaleString('es-AR')}*\n`;
-    text += `\n¡Quedamos a su disposición para coordinar los trabajos!`;
-
-    const encodedText = encodeURIComponent(text);
-    const cleanPhone = b.clienteTelefono ? b.clienteTelefono.replace(/[^0-9]/g, '') : '';
-    const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`;
-
-    window.open(waUrl, '_blank');
   };
 
   // Form state
@@ -562,6 +541,23 @@ export function BudgetView({
         </button>
       </div>
 
+      {/* PDF Share Notice Banner */}
+      {pdfToast && (
+        <div className="bg-sky-50 border border-sky-200 text-sky-900 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileDown className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>{pdfToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPdfToast(null)}
+            className="text-sky-600 hover:text-sky-900 shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Search & Selection Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative max-w-md flex-1">
@@ -697,10 +693,10 @@ export function BudgetView({
                 <button
                   onClick={() => handleShareWhatsApp(b)}
                   className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1 cursor-pointer shrink-0"
-                  title="Enviar por WhatsApp"
+                  title="Generar presupuesto en PDF y enviar por WhatsApp"
                 >
                   <Send className="w-3.5 h-3.5 text-emerald-200" />
-                  <span>WhatsApp</span>
+                  <span>WhatsApp PDF</span>
                 </button>
 
                 <button

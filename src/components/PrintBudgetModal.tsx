@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import { Budget, Workshop } from '../types/tallerya';
-import { Printer, Wrench, ShieldCheck, Phone, MapPin, Mail, Edit3, Save, X, Check, Send, MessageSquare } from 'lucide-react';
+import { Printer, Wrench, ShieldCheck, Phone, MapPin, Mail, Edit3, Save, X, Check, Send, FileDown, Loader2 } from 'lucide-react';
 import { formatDateSpanish } from '../utils/dateUtils';
+import {
+  BudgetPrintHeaderData,
+  loadBudgetHeaderData,
+  normalizeBudgetWorkshopName,
+  downloadBudgetPDF,
+  shareBudgetPDFViaWhatsApp,
+} from '../utils/budgetPdfUtils';
 
 interface PrintBudgetModalProps {
   budget: Budget;
@@ -9,41 +16,16 @@ interface PrintBudgetModalProps {
   onClose: () => void;
 }
 
-interface PrintHeaderData {
-  nombreTaller: string;
-  subtitulo: string;
-  direccion: string;
-  telefono: string;
-  email: string;
-  validez: string;
-  garantia: string;
-  logoUrl?: string;
-}
-
 export function PrintBudgetModal({ budget, workshop, onClose }: PrintBudgetModalProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
+  const [sendingPdf, setSendingPdf] = useState(false);
 
-  // Initialize header fields from localStorage or workshop props or defaults
-  const [headerData, setHeaderData] = useState<PrintHeaderData>(() => {
-    try {
-      const saved = localStorage.getItem('mitaller_print_header_data');
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (e) {}
-
-    return {
-      nombreTaller: workshop?.nombreTaller || 'MiTaller',
-      subtitulo: 'Servicios Mecánicos y Diagnóstico Computarizado',
-      direccion: workshop?.direccion || '',
-      telefono: workshop?.telefono || '',
-      email: workshop?.email || '',
-      validez: '10 días hábiles',
-      garantia: 'Garantía de 3 meses en repuestos originales y mano de obra.',
-      logoUrl: workshop?.logoUrl || '',
-    };
-  });
+  // Initialize header fields from localStorage or workshop props or defaults (normalizing Dakar name)
+  const [headerData, setHeaderData] = useState<BudgetPrintHeaderData>(() =>
+    loadBudgetHeaderData(workshop)
+  );
 
   const handlePrint = () => {
     try {
@@ -286,54 +268,50 @@ export function PrintBudgetModal({ budget, workshop, onClose }: PrintBudgetModal
     }
   };
 
-  const handleSendWhatsApp = () => {
-    const itemsList = budget.items
-      .map(
-        (it) =>
-          `• ${it.descripcion} (x${it.cantidad}) - $${(
-            it.subtotal || it.cantidad * it.precioUnitario
-          ).toLocaleString('es-AR')}`
-      )
-      .join('\n');
+  const handleDownloadPDF = () => {
+    const filename = downloadBudgetPDF(budget, headerData);
+    setPdfNotice(`PDF guardado: ${filename}`);
+    setTimeout(() => setPdfNotice(null), 5000);
+  };
 
-    let text = `📋 *PRESUPUESTO ${budget.numeroPresupuesto}*\n`;
-    text += `🏬 *${headerData.nombreTaller}*\n`;
-    if (headerData.direccion) text += `📍 ${headerData.direccion}\n`;
-    if (headerData.telefono) text += `📞 Tel/WA: ${headerData.telefono}\n`;
-    text += `\n👤 *Cliente:* ${budget.clienteNombre}\n`;
-    text += `🚗 *Vehículo:* ${budget.vehiculoInfo}\n`;
-    text += `📅 *Fecha:* ${formatDateSpanish(budget.fecha)}\n`;
-    if (headerData.validez) text += `⏳ *Validez:* ${headerData.validez}\n`;
-    text += `\n🛠️ *DETALLE DE SERVICIOS Y REPUESTOS:*\n${itemsList}\n`;
-    if (budget.descuento > 0) {
-      text += `\n🏷️ *Descuento:* -$${budget.descuento.toLocaleString('es-AR')}\n`;
+  const handleSendWhatsApp = async () => {
+    try {
+      setSendingPdf(true);
+      const result = await shareBudgetPDFViaWhatsApp(budget, headerData);
+      if (result.mode === 'shared') {
+        setPdfNotice(`¡PDF ${result.filename} listo para enviar por WhatsApp!`);
+      } else if (result.mode === 'downloaded_and_opened') {
+        setPdfNotice(
+          `Se descargó "${result.filename}". Solo adjúntalo o arrástralo en el chat de WhatsApp que se abrió.`
+        );
+      }
+    } catch (err) {
+      console.error('Error generando PDF para WhatsApp:', err);
+      setPdfNotice('No se pudo generar el PDF. Intenta usar el botón "Descargar PDF".');
+    } finally {
+      setSendingPdf(false);
     }
-    text += `\n💰 *TOTAL ESTIMADO:* *$${budget.total.toLocaleString('es-AR')}*\n`;
-    if (headerData.garantia) {
-      text += `\n🛡️ *Garantía:* ${headerData.garantia}\n`;
-    }
-    text += `\n¡Quedamos a su disposición para coordinar los trabajos!`;
-
-    const encodedText = encodeURIComponent(text);
-    const cleanPhone = budget.clienteTelefono ? budget.clienteTelefono.replace(/[^0-9]/g, '') : '';
-    const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`;
-
-    window.open(waUrl, '_blank');
   };
 
   const handleSaveHeaderData = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const normalizedData: BudgetPrintHeaderData = {
+      ...headerData,
+      nombreTaller: normalizeBudgetWorkshopName(headerData.nombreTaller),
+    };
+    setHeaderData(normalizedData);
+
     try {
-      localStorage.setItem('mitaller_print_header_data', JSON.stringify(headerData));
+      localStorage.setItem('mitaller_print_header_data', JSON.stringify(normalizedData));
 
       // Also update workshop profile in localStorage if available
       const savedProfile = localStorage.getItem('mitaller_workshop_profile');
       if (savedProfile) {
         const parsed = JSON.parse(savedProfile);
-        parsed.nombreTaller = headerData.nombreTaller;
-        parsed.direccion = headerData.direccion;
-        parsed.telefono = headerData.telefono;
-        parsed.email = headerData.email;
+        parsed.nombreTaller = normalizedData.nombreTaller;
+        parsed.direccion = normalizedData.direccion;
+        parsed.telefono = normalizedData.telefono;
+        parsed.email = normalizedData.email;
         localStorage.setItem('mitaller_workshop_profile', JSON.stringify(parsed));
       }
     } catch (err) {}
@@ -370,20 +348,35 @@ export function PrintBudgetModal({ budget, workshop, onClose }: PrintBudgetModal
             <button
               type="button"
               onClick={handleSendWhatsApp}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Enviar presupuesto detallado por WhatsApp"
+              disabled={sendingPdf}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Generar presupuesto en PDF y enviar por WhatsApp"
             >
-              <Send className="w-4 h-4 text-emerald-200" />
-              Enviar WhatsApp
+              {sendingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-100" />
+              ) : (
+                <Send className="w-4 h-4 text-emerald-200" />
+              )}
+              <span>{sendingPdf ? 'Generando PDF...' : 'Enviar WhatsApp (PDF)'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPDF}
+              className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Descargar directamente como archivo PDF"
+            >
+              <FileDown className="w-4 h-4" />
+              <span>Descargar PDF</span>
             </button>
 
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4 text-amber-400" />
-              Imprimir / Guardar PDF
+              Imprimir
             </button>
 
             <button
@@ -401,6 +394,22 @@ export function PrintBudgetModal({ budget, workshop, onClose }: PrintBudgetModal
           <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 print:hidden">
             <Check className="w-4 h-4 text-emerald-600" />
             ¡Datos del taller guardados exitosamente para futuras impresiones!
+          </div>
+        )}
+
+        {pdfNotice && (
+          <div className="bg-sky-50 border border-sky-200 text-sky-900 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 print:hidden">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileDown className="w-4 h-4 text-sky-600 shrink-0" />
+              <span>{pdfNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPdfNotice(null)}
+              className="text-sky-600 hover:text-sky-900 shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
