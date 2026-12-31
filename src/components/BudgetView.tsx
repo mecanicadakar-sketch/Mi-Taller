@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
-import { Budget, Workshop } from '../types/tallerya';
+import React, { useMemo, useState } from 'react';
+import { Budget, Client, WorkOrder, Workshop } from '../types/tallerya';
 import { PrintBudgetModal } from './PrintBudgetModal';
-import { Plus, Printer, Edit, Trash2, Search, X, Save, Send, CheckSquare, Square, RefreshCw, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { Plus, Printer, Edit, Trash2, Search, X, Save, Send, CheckSquare, Square, RefreshCw, AlertTriangle, ArrowLeft, Car, User, CheckCircle2 } from 'lucide-react';
 import { matchesQuery } from '../utils/searchUtils';
 import { formatDateSpanish } from '../utils/dateUtils';
 import { useBackButtonModal } from '../utils/backNavigation';
 
 interface BudgetViewProps {
   budgets: Budget[];
+  clients?: Client[];
+  workOrders?: WorkOrder[];
   workshop?: Workshop | null;
   onAddBudget: (budget: Budget) => void;
   onUpdateBudget?: (budget: Budget) => void;
@@ -18,8 +20,39 @@ interface BudgetViewProps {
   onBackToDashboard?: () => void;
 }
 
+interface KnownVehicleEntry {
+  patente: string;
+  normalizedPatente: string;
+  marca: string;
+  modelo: string;
+  anio?: number;
+  clienteNombre: string;
+  clienteTelefono: string;
+}
+
+interface KnownClientEntry {
+  key: string;
+  nombre: string;
+  telefono: string;
+  vehiculos: { patente: string; marca: string; modelo: string; anio?: number }[];
+}
+
+function normalizePlate(plate?: string): string {
+  return (plate || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+function formatVehicleLabel(marca?: string, modelo?: string, anio?: number, patente?: string): string {
+  const parts = [marca?.trim(), modelo?.trim(), anio ? String(anio) : ''].filter(Boolean);
+  const base = parts.join(' ').trim();
+  const cleanPlate = (patente || '').trim().toUpperCase();
+  if (base && cleanPlate) return `${base} (${cleanPlate})`;
+  return base || cleanPlate;
+}
+
 export function BudgetView({
   budgets,
+  clients = [],
+  workOrders = [],
   workshop,
   onAddBudget,
   onUpdateBudget,
@@ -94,14 +127,211 @@ export function BudgetView({
   // Form state
   const [clienteNombre, setClienteNombre] = useState('');
   const [clienteTelefono, setClienteTelefono] = useState('');
+  const [patente, setPatente] = useState('');
   const [vehiculoInfo, setVehiculoInfo] = useState('');
   const [descuento, setDescuento] = useState(0);
   const [estado, setEstado] = useState<'pendiente' | 'aprobado' | 'rechazado'>('pendiente');
   const [items, setItems] = useState<
     { descripcion: string; cantidad: number; precioUnitario: number; subtotal: number }[]
   >([
-    { descripcion: 'Service de motor y cambio de aceite', cantidad: 1, precioUnitario: 85000, subtotal: 85000 },
+    { descripcion: '', cantidad: 1, precioUnitario: 0, subtotal: 0 },
   ]);
+
+  // Autocomplete UI state
+  const [showClientSuggestions, setShowClientSuggestions] = useState(false);
+  const [showPlateSuggestions, setShowPlateSuggestions] = useState(false);
+  const [autoFillFeedback, setAutoFillFeedback] = useState<string | null>(null);
+  const [selectedClientVehicles, setSelectedClientVehicles] = useState<
+    { patente: string; marca: string; modelo: string; anio?: number }[]
+  >([]);
+
+  // Build deduplicated directory from saved clients and work orders
+  const { knownClients, knownVehicles } = useMemo(() => {
+    const vehicleMap = new Map<string, KnownVehicleEntry>();
+    const clientMap = new Map<string, KnownClientEntry>();
+
+    const upsertClient = (
+      nombre: string,
+      telefono: string,
+      vehiculo?: { patente?: string; marca?: string; modelo?: string; anio?: number }
+    ) => {
+      const cleanName = (nombre || '').trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      let entry = clientMap.get(key);
+      if (!entry) {
+        entry = {
+          key,
+          nombre: cleanName,
+          telefono: (telefono || '').trim(),
+          vehiculos: [],
+        };
+        clientMap.set(key, entry);
+      } else if (!entry.telefono && telefono?.trim()) {
+        entry.telefono = telefono.trim();
+      }
+
+      if (vehiculo) {
+        const cleanPlate = (vehiculo.patente || '').trim().toUpperCase();
+        const normPlate = normalizePlate(cleanPlate);
+        const alreadyHas = entry.vehiculos.some(
+          (v) =>
+            (normPlate && normalizePlate(v.patente) === normPlate) ||
+            (!normPlate &&
+              v.marca.toLowerCase() === (vehiculo.marca || '').toLowerCase() &&
+              v.modelo.toLowerCase() === (vehiculo.modelo || '').toLowerCase())
+        );
+        if (!alreadyHas && (cleanPlate || vehiculo.marca || vehiculo.modelo)) {
+          entry.vehiculos.push({
+            patente: cleanPlate,
+            marca: (vehiculo.marca || '').trim(),
+            modelo: (vehiculo.modelo || '').trim(),
+            anio: vehiculo.anio,
+          });
+        }
+      }
+    };
+
+    const upsertVehicle = (
+      veh: { patente?: string; marca?: string; modelo?: string; anio?: number },
+      ownerName: string,
+      ownerPhone: string
+    ) => {
+      const cleanPlate = (veh.patente || '').trim().toUpperCase();
+      const norm = normalizePlate(cleanPlate);
+      if (!norm) return;
+      const existing = vehicleMap.get(norm);
+      if (!existing) {
+        vehicleMap.set(norm, {
+          patente: cleanPlate,
+          normalizedPatente: norm,
+          marca: (veh.marca || '').trim(),
+          modelo: (veh.modelo || '').trim(),
+          anio: veh.anio,
+          clienteNombre: (ownerName || '').trim(),
+          clienteTelefono: (ownerPhone || '').trim(),
+        });
+      } else {
+        if (!existing.marca && veh.marca) existing.marca = veh.marca.trim();
+        if (!existing.modelo && veh.modelo) existing.modelo = veh.modelo.trim();
+        if (!existing.anio && veh.anio) existing.anio = veh.anio;
+        if (!existing.clienteNombre && ownerName) existing.clienteNombre = ownerName.trim();
+        if (!existing.clienteTelefono && ownerPhone) existing.clienteTelefono = ownerPhone.trim();
+      }
+    };
+
+    clients.forEach((c) => {
+      if (c.vehiculos && c.vehiculos.length > 0) {
+        c.vehiculos.forEach((v) => {
+          upsertClient(c.nombre, c.telefono, v);
+          upsertVehicle(v, c.nombre, c.telefono);
+        });
+      } else {
+        upsertClient(c.nombre, c.telefono);
+      }
+    });
+
+    // Also include vehicles/clients found in work orders (most recent first)
+    const sortedOrders = [...workOrders].sort((a, b) =>
+      String(b.fechaIngreso || '').localeCompare(String(a.fechaIngreso || ''))
+    );
+    sortedOrders.forEach((wo) => {
+      upsertClient(wo.clienteNombre, wo.clienteTelefono, wo.vehiculo);
+      if (wo.vehiculo) {
+        upsertVehicle(wo.vehiculo, wo.clienteNombre, wo.clienteTelefono);
+      }
+    });
+
+    return {
+      knownClients: Array.from(clientMap.values()).sort((a, b) =>
+        a.nombre.localeCompare(b.nombre, 'es')
+      ),
+      knownVehicles: Array.from(vehicleMap.values()),
+    };
+  }, [clients, workOrders]);
+
+  const filteredClientSuggestions = useMemo(() => {
+    const q = clienteNombre.trim();
+    if (!q) return knownClients.slice(0, 8);
+    return knownClients
+      .filter(
+        (c) =>
+          matchesQuery(c.nombre, q) ||
+          matchesQuery(c.telefono, q) ||
+          c.vehiculos.some((v) => matchesQuery(v.patente, q))
+      )
+      .slice(0, 8);
+  }, [knownClients, clienteNombre]);
+
+  const filteredPlateSuggestions = useMemo(() => {
+    const q = normalizePlate(patente);
+    if (!q) return knownVehicles.slice(0, 8);
+    return knownVehicles
+      .filter(
+        (v) =>
+          v.normalizedPatente.includes(q) ||
+          matchesQuery(v.marca, patente) ||
+          matchesQuery(v.modelo, patente) ||
+          matchesQuery(v.clienteNombre, patente)
+      )
+      .slice(0, 8);
+  }, [knownVehicles, patente]);
+
+  const applyVehicleEntry = (entry: KnownVehicleEntry) => {
+    setPatente(entry.patente);
+    setVehiculoInfo(formatVehicleLabel(entry.marca, entry.modelo, entry.anio, entry.patente));
+    if (entry.clienteNombre) setClienteNombre(entry.clienteNombre);
+    if (entry.clienteTelefono) setClienteTelefono(entry.clienteTelefono);
+    const matchedClient = entry.clienteNombre
+      ? knownClients.find((c) => c.key === entry.clienteNombre.toLowerCase())
+      : undefined;
+    setSelectedClientVehicles(matchedClient?.vehiculos || []);
+    setShowPlateSuggestions(false);
+    setShowClientSuggestions(false);
+    setAutoFillFeedback(`Datos cargados de ${entry.patente}${entry.clienteNombre ? ` (${entry.clienteNombre})` : ''}`);
+  };
+
+  const applyClientEntry = (client: KnownClientEntry) => {
+    setClienteNombre(client.nombre);
+    setClienteTelefono(client.telefono || '');
+    setSelectedClientVehicles(client.vehiculos);
+    if (client.vehiculos.length > 0) {
+      const firstVeh = client.vehiculos[0];
+      setPatente(firstVeh.patente);
+      setVehiculoInfo(formatVehicleLabel(firstVeh.marca, firstVeh.modelo, firstVeh.anio, firstVeh.patente));
+      setAutoFillFeedback(`Cliente y vehículo cargados: ${client.nombre}`);
+    } else {
+      setAutoFillFeedback(`Cliente cargado: ${client.nombre}`);
+    }
+    setShowClientSuggestions(false);
+    setShowPlateSuggestions(false);
+  };
+
+  const handlePatenteInputChange = (rawVal: string) => {
+    const upper = rawVal.toUpperCase();
+    setPatente(upper);
+    setShowPlateSuggestions(true);
+    setAutoFillFeedback(null);
+
+    const norm = normalizePlate(upper);
+    if (norm.length >= 4) {
+      const exactMatch = knownVehicles.find((v) => v.normalizedPatente === norm);
+      if (exactMatch) {
+        setVehiculoInfo(
+          formatVehicleLabel(exactMatch.marca, exactMatch.modelo, exactMatch.anio, exactMatch.patente)
+        );
+        if (exactMatch.clienteNombre) setClienteNombre(exactMatch.clienteNombre);
+        if (exactMatch.clienteTelefono) setClienteTelefono(exactMatch.clienteTelefono);
+        const matchedClient = exactMatch.clienteNombre
+          ? knownClients.find((c) => c.key === exactMatch.clienteNombre.toLowerCase())
+          : undefined;
+        setSelectedClientVehicles(matchedClient?.vehiculos || []);
+        setAutoFillFeedback(
+          `Datos autocompletados de ${exactMatch.patente}${exactMatch.clienteNombre ? ` (${exactMatch.clienteNombre})` : ''}`
+        );
+      }
+    }
+  };
 
   const activeSearch = searchTerm !== undefined && searchTerm !== '' ? searchTerm : localSearch;
 
@@ -121,10 +351,15 @@ export function BudgetView({
     setEditingBudget(null);
     setClienteNombre('');
     setClienteTelefono('');
+    setPatente('');
     setVehiculoInfo('');
     setDescuento(0);
     setEstado('pendiente');
-    setItems([{ descripcion: 'Mano de obra y diagnóstico', cantidad: 1, precioUnitario: 50000, subtotal: 50000 }]);
+    setItems([{ descripcion: '', cantidad: 1, precioUnitario: 0, subtotal: 0 }]);
+    setShowClientSuggestions(false);
+    setShowPlateSuggestions(false);
+    setAutoFillFeedback(null);
+    setSelectedClientVehicles([]);
     setShowAddModal(true);
   };
 
@@ -132,7 +367,10 @@ export function BudgetView({
     setEditingBudget(budget);
     setClienteNombre(budget.clienteNombre || '');
     setClienteTelefono(budget.clienteTelefono || '');
-    setVehiculoInfo(budget.vehiculoInfo || '');
+    const rawVeh = budget.vehiculoInfo || '';
+    const plateMatch = rawVeh.match(/\(([^)]+)\)\s*$/);
+    setPatente(plateMatch ? plateMatch[1].trim().toUpperCase() : '');
+    setVehiculoInfo(rawVeh);
     setDescuento(budget.descuento || 0);
     setEstado(budget.estado || 'pendiente');
     setItems(
@@ -143,14 +381,21 @@ export function BudgetView({
             precioUnitario: it.precioUnitario,
             subtotal: it.subtotal || it.cantidad * it.precioUnitario,
           }))
-        : [{ descripcion: 'Mano de obra', cantidad: 1, precioUnitario: 40000, subtotal: 40000 }]
+        : [{ descripcion: '', cantidad: 1, precioUnitario: 0, subtotal: 0 }]
     );
+    setShowClientSuggestions(false);
+    setShowPlateSuggestions(false);
+    setAutoFillFeedback(null);
+    setSelectedClientVehicles([]);
     setShowAddModal(true);
   };
 
   const handleCloseModal = () => {
     setShowAddModal(false);
     setEditingBudget(null);
+    setShowClientSuggestions(false);
+    setShowPlateSuggestions(false);
+    setAutoFillFeedback(null);
   };
 
   const handleAddItemRow = () => {
@@ -184,12 +429,20 @@ export function BudgetView({
     e.preventDefault();
     if (!clienteNombre.trim()) return;
 
+    const cleanPlate = patente.trim().toUpperCase();
+    const rawVehInfo = vehiculoInfo.trim();
+    const finalVehiculoInfo = rawVehInfo
+      ? cleanPlate && !normalizePlate(rawVehInfo).includes(normalizePlate(cleanPlate))
+        ? `${rawVehInfo} (${cleanPlate})`
+        : rawVehInfo
+      : cleanPlate || 'Vehículo Cliente';
+
     if (editingBudget) {
       const updatedBudget: Budget = {
         ...editingBudget,
         clienteNombre: clienteNombre.trim(),
         clienteTelefono: clienteTelefono.trim(),
-        vehiculoInfo: vehiculoInfo.trim() || 'Vehículo Cliente',
+        vehiculoInfo: finalVehiculoInfo,
         items,
         descuento: Number(descuento) || 0,
         total: calculateTotal(),
@@ -208,7 +461,7 @@ export function BudgetView({
         fecha: new Date().toISOString().split('T')[0],
         clienteNombre: clienteNombre.trim(),
         clienteTelefono: clienteTelefono.trim(),
-        vehiculoInfo: vehiculoInfo.trim() || 'Vehículo Cliente',
+        vehiculoInfo: finalVehiculoInfo,
         items,
         descuento: Number(descuento) || 0,
         total: calculateTotal(),
@@ -280,7 +533,7 @@ export function BudgetView({
   };
 
   return (
-    <div className="p-6 space-y-6 relative pb-24">
+    <div className="p-3 sm:p-6 space-y-5 sm:space-y-6 relative pb-24">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
         <div className="space-y-1.5">
@@ -355,8 +608,8 @@ export function BudgetView({
                   : 'border-slate-200 hover:border-amber-400'
               }`}
             >
-              <div className="flex items-start justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-start gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-start gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => toggleSelectBudget(b.id)}
@@ -434,13 +687,13 @@ export function BudgetView({
             </div>
 
             {/* Footer / Total & Actions */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-bold">Total Est.</span>
                 <p className="text-lg font-black text-slate-900">${(b.total || 0).toLocaleString('es-AR')}</p>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => handleShareWhatsApp(b)}
                   className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1 cursor-pointer shrink-0"
@@ -563,28 +816,92 @@ export function BudgetView({
             </div>
 
             <form onSubmit={handleSaveBudget} className="space-y-4">
+              {autoFillFeedback && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="truncate">{autoFillFeedback}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAutoFillFeedback(null)}
+                    className="text-emerald-600 hover:text-emerald-800 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Cliente *</label>
+                <div className="relative">
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                    <User className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Cliente *</span>
+                  </label>
                   <input
                     type="text"
                     required
                     value={clienteNombre}
-                    onChange={(e) => setClienteNombre(e.target.value)}
-                    placeholder="Nombre del cliente"
-                    className="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                    onFocus={() => setShowClientSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowClientSuggestions(false), 150)}
+                    onChange={(e) => {
+                      setClienteNombre(e.target.value);
+                      setShowClientSuggestions(true);
+                      setAutoFillFeedback(null);
+                    }}
+                    placeholder="Buscar o escribir nombre..."
+                    autoComplete="off"
+                    className="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
                   />
+
+                  {showClientSuggestions && filteredClientSuggestions.length > 0 && (
+                    <div className="absolute z-30 left-0 right-0 sm:min-w-[280px] mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100">
+                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50">
+                        Clientes guardados ({filteredClientSuggestions.length})
+                      </div>
+                      {filteredClientSuggestions.map((c) => (
+                        <button
+                          key={c.key}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyClientEntry(c);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-900 truncate">{c.nombre}</span>
+                            {c.vehiculos[0]?.patente && (
+                              <span className="px-1.5 py-0.5 bg-slate-900 text-amber-400 font-mono text-[10px] font-bold rounded shrink-0">
+                                {c.vehiculos[0].patente}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5 truncate">
+                            {c.telefono && <span>{c.telefono}</span>}
+                            {c.vehiculos[0] && (
+                              <span className="truncate">
+                                • {c.vehiculos[0].marca} {c.vehiculos[0].modelo}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+
                 <div>
                   <label className="text-xs font-semibold text-slate-700">Teléfono</label>
                   <input
                     type="text"
                     value={clienteTelefono}
                     onChange={(e) => setClienteTelefono(e.target.value)}
-                    placeholder="+54 9 11..."
+                    placeholder="+595 9..."
                     className="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                   />
                 </div>
+
                 <div>
                   <label className="text-xs font-semibold text-slate-700">Estado</label>
                   <select
@@ -599,59 +916,145 @@ export function BudgetView({
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-slate-700">Vehículo (Marca, Modelo, Patente)</label>
-                <input
-                  type="text"
-                  value={vehiculoInfo}
-                  onChange={(e) => setVehiculoInfo(e.target.value)}
-                  placeholder="Ej. Toyota Hilux 2.8 (AE 452 XY)"
-                  className="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="relative">
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                    <Car className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Patente / Chapa</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={patente}
+                    onFocus={() => setShowPlateSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowPlateSuggestions(false), 150)}
+                    onChange={(e) => handlePatenteInputChange(e.target.value)}
+                    placeholder="Ej. ABCD123"
+                    autoComplete="off"
+                    className="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                  />
+
+                  {showPlateSuggestions && filteredPlateSuggestions.length > 0 && (
+                    <div className="absolute z-30 left-0 right-0 sm:min-w-[290px] mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100">
+                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50">
+                        Vehículos guardados ({filteredPlateSuggestions.length})
+                      </div>
+                      {filteredPlateSuggestions.map((v) => (
+                        <button
+                          key={v.normalizedPatente}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            applyVehicleEntry(v);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-amber-50 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-1.5 py-0.5 bg-slate-900 text-amber-400 font-mono text-[11px] font-bold rounded shrink-0">
+                              {v.patente}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-800 truncate">
+                              {[v.marca, v.modelo, v.anio || ''].filter(Boolean).join(' ') || 'Vehículo'}
+                            </span>
+                          </div>
+                          {v.clienteNombre && (
+                            <p className="text-[10px] text-slate-500 mt-0.5 truncate">
+                              {v.clienteNombre}
+                              {v.clienteTelefono ? ` • ${v.clienteTelefono}` : ''}
+                            </p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-700">Vehículo (Marca, Modelo, Año)</label>
+                  <input
+                    type="text"
+                    value={vehiculoInfo}
+                    onChange={(e) => setVehiculoInfo(e.target.value)}
+                    placeholder="Ej. Toyota Hilux 2.8 2021"
+                    className="w-full mt-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                  />
+                </div>
               </div>
+
+              {/* Quick vehicle selector when chosen client owns multiple vehicles */}
+              {selectedClientVehicles.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 -mt-1">
+                  <span className="text-[11px] font-semibold text-slate-500">Vehículos del cliente:</span>
+                  {selectedClientVehicles.map((v, idx) => {
+                    const isSelectedVeh = normalizePlate(v.patente) === normalizePlate(patente);
+                    return (
+                      <button
+                        key={`${v.patente}_${idx}`}
+                        type="button"
+                        onClick={() => {
+                          setPatente(v.patente);
+                          setVehiculoInfo(formatVehicleLabel(v.marca, v.modelo, v.anio, v.patente));
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          isSelectedVeh
+                            ? 'bg-slate-900 text-amber-400 border-slate-900'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50 hover:border-amber-300'
+                        }`}
+                      >
+                        {v.patente || 'S/P'} • {v.marca} {v.modelo}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Items Rows */}
               <div className="space-y-2 border-t border-slate-100 pt-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
                     Detalle de Tareas y Repuestos
                   </label>
                   <button
                     type="button"
                     onClick={handleAddItemRow}
-                    className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200"
+                    className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 shrink-0 cursor-pointer"
                   >
                     + Agregar ítem
                   </button>
                 </div>
 
                 {items.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+                  <div key={idx} className="flex items-center gap-2 min-w-0">
                     <input
                       type="text"
                       placeholder="Descripción de tarea o repuesto"
                       value={item.descripcion}
                       onChange={(e) => handleUpdateItem(idx, 'descripcion', e.target.value)}
-                      className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                      className="flex-1 min-w-0 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                     />
                     <input
                       type="number"
                       placeholder="Cant"
-                      value={item.cantidad}
-                      onChange={(e) => handleUpdateItem(idx, 'cantidad', e.target.value)}
-                      className="w-16 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-center"
+                      value={item.cantidad || ''}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        handleUpdateItem(idx, 'cantidad', e.target.value === '' ? 0 : Number(e.target.value))
+                      }
+                      className="w-14 sm:w-16 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-center shrink-0"
                     />
                     <input
                       type="number"
-                      placeholder="Precio Unit."
-                      value={item.precioUnitario}
-                      onChange={(e) => handleUpdateItem(idx, 'precioUnitario', e.target.value)}
-                      className="w-28 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-right"
+                      placeholder="0"
+                      value={item.precioUnitario || ''}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) =>
+                        handleUpdateItem(idx, 'precioUnitario', e.target.value === '' ? 0 : Number(e.target.value))
+                      }
+                      className="w-24 sm:w-28 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-right shrink-0"
                     />
                     <button
                       type="button"
                       onClick={() => handleRemoveItemRow(idx)}
-                      className="p-2 text-rose-500 hover:text-rose-700"
+                      className="p-2 text-rose-500 hover:text-rose-700 shrink-0 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
